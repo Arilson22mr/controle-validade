@@ -1,10 +1,15 @@
 import streamlit as st
 import pandas as pd
 import requests
-from PIL import Image
-from pyzbar.pyzbar import decode as ler_codigo_barras
 from supabase import create_client
 from datetime import datetime, date
+
+try:
+    from PIL import Image
+    from pyzbar.pyzbar import decode as ler_codigo_barras
+    CAMERA_DISPONIVEL = True
+except Exception:
+    CAMERA_DISPONIVEL = False
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
@@ -29,6 +34,13 @@ def verificar_login():
     if "loja_atual" in st.session_state and st.session_state["loja_atual"] is not None:
         return True
 
+    loja_token = st.query_params.get("s", "")
+    if loja_token:
+        res_auto = supabase.table("lojas").select("*").eq("senha", loja_token).execute()
+        if res_auto.data and res_auto.data[0].get("ativo", True):
+            st.session_state["loja_atual"] = res_auto.data[0]
+            return True
+
     col_esq, col_centro, col_dir = st.columns([1, 2, 1])
     with col_centro:
         st.title("📅 ValidadePro")
@@ -44,6 +56,7 @@ def verificar_login():
                         st.error("Acesso suspenso. Entre em contato com o suporte para regularizar sua assinatura.")
                     else:
                         st.session_state["loja_atual"] = loja
+                        st.query_params["s"] = loja["senha"]
                         st.rerun()
                 else:
                     st.error("Senha não encontrada. Verifique e tente novamente.")
@@ -230,6 +243,7 @@ col_tit.caption("Controle Inteligente de Validade e Prevenção de Perdas")
 
 if col_sair.button("Sair 🔒", use_container_width=True):
     st.session_state["loja_atual"] = None
+    st.query_params.clear()
     st.rerun()
 
 # --- 5. PROCESSAMENTO DOS DADOS ---
@@ -293,34 +307,35 @@ st.session_state.setdefault("cad_nome", "")
 st.session_state.setdefault("cad_custo", 0.0)
 
 with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
-    label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
-    if st.button(label_cam, use_container_width=True):
-        st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
-        st.rerun()
+    if CAMERA_DISPONIVEL:
+        label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
+        if st.button(label_cam, use_container_width=True):
+            st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
+            st.rerun()
 
-    if st.session_state["scanner_ativo"]:
-        foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
-        if foto_codigo is not None:
-            imagem = Image.open(foto_codigo)
-            codigos = ler_codigo_barras(imagem)
-            if codigos:
-                ean_lido = codigos[0].data.decode("utf-8").strip()
-                st.session_state["cad_ean"] = ean_lido
-                st.session_state["scanner_ativo"] = False
+        if st.session_state["scanner_ativo"]:
+            foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
+            if foto_codigo is not None:
+                imagem = Image.open(foto_codigo)
+                codigos = ler_codigo_barras(imagem)
+                if codigos:
+                    ean_lido = codigos[0].data.decode("utf-8").strip()
+                    st.session_state["cad_ean"] = ean_lido
+                    st.session_state["scanner_ativo"] = False
 
-                with st.spinner(f"Buscando produto {ean_lido}..."):
-                    info = buscar_produto_por_ean(ean_lido)
-                    if info["nome"]:
-                        st.session_state["cad_nome"] = info["nome"]
-                        if info["preco_custo"] > 0:
-                            st.session_state["cad_custo"] = info["preco_custo"]
-                        st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
-                    else:
-                        st.session_state["cad_nome"] = ""
-                        st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
-                st.rerun()
-            else:
-                st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
+                    with st.spinner(f"Buscando produto {ean_lido}..."):
+                        info = buscar_produto_por_ean(ean_lido)
+                        if info["nome"]:
+                            st.session_state["cad_nome"] = info["nome"]
+                            if info["preco_custo"] > 0:
+                                st.session_state["cad_custo"] = info["preco_custo"]
+                            st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+                        else:
+                            st.session_state["cad_nome"] = ""
+                            st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+                    st.rerun()
+                else:
+                    st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
 
     with st.form("form_cadastro", clear_on_submit=False):
         c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
@@ -346,9 +361,97 @@ with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state[
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
+    # Barra de ações superiores (Telegram + Exportar CSV)
     col_acao1, col_acao2 = st.columns([3, 1])
     with col_acao1:
         if st.button("📲 Enviar Alerta Crítico (≤ 30 dias) no Telegram", use_container_width=True):
             ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
             if ok:
-                st
+                st.toast(msg, icon="✅")
+                st.success(msg)
+            else:
+                st.warning(msg)
+
+    with col_acao2:
+        df_export = df.drop(columns=["Validade_ISO"])
+        csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
+        st.download_button(
+            label="📥 Baixar Planilha (Excel/CSV)",
+            data=csv,
+            file_name=f"estoque_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.csv",
+            mime="text/csv",
+            use_container_width=True
+        )
+
+    # Busca rápida e filtro por status
+    col_busca, col_filtro = st.columns([3, 2])
+    termo_busca = col_busca.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
+    filtro_status = col_filtro.selectbox(
+        "Filtrar por situação:",
+        ["Todos", "Apenas Críticos (≤ 30 dias)", "🔴 VENCIDO", "🟠 URGENTE (≤ 7d)", "🟡 ATENÇÃO (≤ 30d)", "🟢 OK"]
+    )
+
+    df_filtrado = df.copy()
+    if termo_busca.strip():
+        mask = (
+            df_filtrado["Produto"].str.contains(termo_busca, case=False, na=False) |
+            df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False)
+        )
+        df_filtrado = df_filtrado[mask]
+
+    if filtro_status == "Apenas Críticos (≤ 30 dias)":
+        df_filtrado = df_filtrado[df_filtrado["Dias Restantes"] <= 30]
+    elif filtro_status != "Todos":
+        df_filtrado = df_filtrado[df_filtrado["Status"] == filtro_status]
+
+    # Exibição da tabela formatada
+    colunas_visiveis = ["Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)", "Total Lote (R$)", "Validade", "Dias Restantes"]
+    st.dataframe(
+        df_filtrado[colunas_visiveis],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+        }
+    )
+
+    st.divider()
+
+    # --- 9. EDITAR OU EXCLUIR PRODUTO SALVO ---
+    tab_editar, tab_excluir = st.tabs(["✏️ Editar Produto Salvo", "🗑️ Dar Baixa / Excluir Lote"])
+
+    opcoes_itens = {
+        f"ID {row['ID']} — {row['Produto']} (Lote: {row['Lote']} | Val: {row['Validade']})": row
+        for _, row in df.iterrows()
+    }
+
+    with tab_editar:
+        item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
+        dados_item = opcoes_itens[item_escolhido_edit]
+
+        with st.form("form_edicao"):
+            e1, e2, e3, e4, e5 = st.columns([3, 2, 1, 1.5, 2])
+            novo_nome = e1.text_input("Nome do Produto", value=dados_item["Produto"])
+            novo_lote = e2.text_input("Lote", value=dados_item["Lote"])
+            nova_qtd = e3.number_input("Quantidade", min_value=1, value=int(dados_item["Qtd"]), step=1)
+            novo_custo = e4.number_input("Custo Unit. (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
+            nova_validade = e5.date_input("Data de Validade", value=dados_item["Validade_ISO"])
+
+            if st.form_submit_button("✅ Salvar Alterações", type="primary"):
+                if novo_nome.strip():
+                    atualizar_produto(int(dados_item["ID"]), novo_nome, novo_lote, nova_qtd, novo_custo, nova_validade)
+                    st.success("Produto atualizado com sucesso!")
+                    st.rerun()
+                else:
+                    st.error("O nome do produto não pode ficar em branco.")
+
+    with tab_excluir:
+        col_del1, col_del2 = st.columns([3, 1])
+        item_escolhido_del = col_del1.selectbox("Selecione o lote vendido ou descartado:", list(opcoes_itens.keys()), key="sel_del")
+        if col_del2.button("🗑️ Remover Definitivamente", use_container_width=True):
+            remover_produto(int(opcoes_itens[item_escolhido_del]["ID"]))
+            st.warning("Lote removido do estoque!")
+            st.rerun()
+else:
+    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto / Lote' acima para começar.")
