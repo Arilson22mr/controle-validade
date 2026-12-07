@@ -8,10 +8,6 @@ from datetime import datetime, date
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
-# --- COMPONENTE DO LEITOR DE CÓDIGO DE BARRAS AO VIVO ---
-_scanner_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scanner_ean")
-leitor_ean_component = components.declare_component("leitor_ean", path=_scanner_path)
-
 # --- ESTILO VISUAL LIMPO (ESCONDE MENU TÉCNICO DO STREAMLIT) ---
 st.markdown("""
     <style>
@@ -71,7 +67,7 @@ def buscar_produto_por_ean(ean):
     if not ean:
         return {"nome": "", "preco_custo": 0.0}
 
-    # 1. Histórico da própria loja (puxa nome + último preco_custo cadastrado)
+    # 1. Histórico da própria loja
     try:
         res_loja = (
             supabase.table("produtos")
@@ -285,34 +281,38 @@ st.divider()
 
 # --- 7. CADASTRO DE NOVO LOTE (COM LEITOR DE CÓDIGO DE BARRAS AO VIVO) ---
 st.session_state.setdefault("scanner_ativo", False)
-st.session_state.setdefault("ultimo_ts_bipado", 0)
 st.session_state.setdefault("cad_ean", "")
 st.session_state.setdefault("cad_nome", "")
 st.session_state.setdefault("cad_custo", 0.0)
 
-with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state["scanner_ativo"]):
+# Captura o EAN caso a câmera tenha acabado de ler um código
+ean_url = st.query_params.get("ean_bipado", "")
+if ean_url:
+    st.query_params.clear()
+    st.session_state["cad_ean"] = ean_url
+    st.session_state["scanner_ativo"] = False
+    info = buscar_produto_por_ean(ean_url)
+    if info["nome"]:
+        st.session_state["cad_nome"] = info["nome"]
+        if info["preco_custo"] > 0:
+            st.session_state["cad_custo"] = info["preco_custo"]
+        st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+    else:
+        st.session_state["cad_nome"] = ""
+        st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+
+abrir_expander = st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])
+
+with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=abrir_expander):
     label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
     if st.button(label_cam, use_container_width=True):
         st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
         st.rerun()
 
     if st.session_state["scanner_ativo"]:
-        leitura = leitor_ean_component(key="scanner_ao_vivo")
-        if isinstance(leitura, dict) and leitura.get("ts") != st.session_state["ultimo_ts_bipado"]:
-            st.session_state["ultimo_ts_bipado"] = leitura["ts"]
-            ean_lido = leitura["ean"]
-            st.session_state["cad_ean"] = ean_lido
-
-            with st.spinner(f"Buscando produto {ean_lido}..."):
-                info = buscar_produto_por_ean(ean_lido)
-                if info["nome"]:
-                    st.session_state["cad_nome"] = info["nome"]
-                    if info["preco_custo"] > 0:
-                        st.session_state["cad_custo"] = info["preco_custo"]
-                    st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
-                else:
-                    st.session_state["cad_nome"] = ""
-                    st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+        html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scanner_ean", "index.html")
+        with open(html_path, "r", encoding="utf-8") as f:
+            components.html(f.read(), height=340)
 
     with st.form("form_cadastro", clear_on_submit=False):
         c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
@@ -338,7 +338,6 @@ with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state[
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
-    # Barra de ações superiores (Telegram + Exportar CSV)
     col_acao1, col_acao2 = st.columns([3, 1])
     with col_acao1:
         if st.button("📲 Enviar Alerta Crítico (≤ 30 dias) no Telegram", use_container_width=True):
@@ -360,7 +359,6 @@ if dados_processados:
             use_container_width=True
         )
 
-    # Busca rápida e filtro por status
     col_busca, col_filtro = st.columns([3, 2])
     termo_busca = col_busca.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
     filtro_status = col_filtro.selectbox(
@@ -381,7 +379,6 @@ if dados_processados:
     elif filtro_status != "Todos":
         df_filtrado = df_filtrado[df_filtrado["Status"] == filtro_status]
 
-    # Exibição da tabela formatada
     colunas_visiveis = ["Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)", "Total Lote (R$)", "Validade", "Dias Restantes"]
     st.dataframe(
         df_filtrado[colunas_visiveis],
