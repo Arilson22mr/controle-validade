@@ -1,10 +1,16 @@
+import os
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import requests
 from supabase import create_client
 from datetime import datetime, date
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
+
+# --- COMPONENTE DO LEITOR DE CÓDIGO DE BARRAS AO VIVO ---
+_scanner_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scanner_ean")
+leitor_ean_component = components.declare_component("leitor_ean", path=_scanner_path)
 
 # --- ESTILO VISUAL LIMPO (ESCONDE MENU TÉCNICO DO STREAMLIT) ---
 st.markdown("""
@@ -60,15 +66,91 @@ def listar_produtos():
     res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
     return res.data
 
-def adicionar_produto(nome, lote, qtd, preco_custo, validade):
+def buscar_produto_por_ean(ean):
+    ean = str(ean).strip()
+    if not ean:
+        return {"nome": "", "preco_custo": 0.0}
+
+    # 1. Histórico da própria loja (puxa nome + último preco_custo cadastrado)
+    try:
+        res_loja = (
+            supabase.table("produtos")
+            .select("nome, preco_custo")
+            .eq("loja_id", LOJA_ID)
+            .eq("ean", ean)
+            .limit(1)
+            .execute()
+        )
+        if res_loja.data:
+            return {
+                "nome": res_loja.data[0].get("nome", ""),
+                "preco_custo": float(res_loja.data[0].get("preco_custo") or 0.0),
+            }
+    except Exception:
+        pass
+
+    # 2. Catálogo compartilhado no Supabase
+    try:
+        res_cat = (
+            supabase.table("catalogo_ean")
+            .select("nome_produto")
+            .eq("ean", ean)
+            .limit(1)
+            .execute()
+        )
+        if res_cat.data:
+            return {"nome": res_cat.data[0]["nome_produto"], "preco_custo": 0.0}
+    except Exception:
+        pass
+
+    # 3. API pública Open Food Facts
+    try:
+        resp = requests.get(
+            f"https://world.openfoodfacts.org/api/v2/product/{ean}.json",
+            timeout=4,
+        )
+        if resp.status_code == 200:
+            payload = resp.json()
+            if payload.get("status") == 1:
+                prod = payload.get("product", {})
+                nome = prod.get("product_name_pt") or prod.get("product_name") or ""
+                marca = prod.get("brands", "")
+                nome_completo = (
+                    f"{nome} {marca}".strip()
+                    if marca and marca.lower() not in nome.lower()
+                    else nome.strip()
+                )
+                if nome_completo:
+                    supabase.table("catalogo_ean").upsert({
+                        "ean": ean,
+                        "nome_produto": nome_completo,
+                    }).execute()
+                    return {"nome": nome_completo, "preco_custo": 0.0}
+    except Exception:
+        pass
+
+    return {"nome": "", "preco_custo": 0.0}
+
+def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean=""):
+    ean_limpo = str(ean).strip() if ean else ""
     supabase.table("produtos").insert({
         "loja_id": LOJA_ID,
+        "ean": ean_limpo if ean_limpo else None,
         "nome": nome.strip(),
         "lote": lote.strip() if lote else "-",
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
         "validade": validade.strftime("%Y-%m-%d")
     }).execute()
+
+    if ean_limpo:
+        try:
+            supabase.table("catalogo_ean").upsert({
+                "ean": ean_limpo,
+                "nome_produto": nome.strip()
+            }).execute()
+        except Exception:
+            pass
 
 def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade):
     supabase.table("produtos").update({
@@ -201,19 +283,52 @@ k5.metric("💰 Risco (≤ 30d)", f"R$ {risco_financeiro_30d:,.2f}")
 
 st.divider()
 
-# --- 7. CADASTRO DE NOVO LOTE ---
-with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=False):
-    with st.form("form_cadastro", clear_on_submit=True):
-        c1, c2, c3, c4, c5 = st.columns([3, 2, 1, 1.5, 2])
-        nome = c1.text_input("Nome do Produto *")
+# --- 7. CADASTRO DE NOVO LOTE (COM LEITOR DE CÓDIGO DE BARRAS AO VIVO) ---
+st.session_state.setdefault("scanner_ativo", False)
+st.session_state.setdefault("ultimo_ts_bipado", 0)
+st.session_state.setdefault("cad_ean", "")
+st.session_state.setdefault("cad_nome", "")
+st.session_state.setdefault("cad_custo", 0.0)
+
+with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state["scanner_ativo"]):
+    label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
+    if st.button(label_cam, use_container_width=True):
+        st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
+        st.rerun()
+
+    if st.session_state["scanner_ativo"]:
+        leitura = leitor_ean_component(key="scanner_ao_vivo")
+        if isinstance(leitura, dict) and leitura.get("ts") != st.session_state["ultimo_ts_bipado"]:
+            st.session_state["ultimo_ts_bipado"] = leitura["ts"]
+            ean_lido = leitura["ean"]
+            st.session_state["cad_ean"] = ean_lido
+
+            with st.spinner(f"Buscando produto {ean_lido}..."):
+                info = buscar_produto_por_ean(ean_lido)
+                if info["nome"]:
+                    st.session_state["cad_nome"] = info["nome"]
+                    if info["preco_custo"] > 0:
+                        st.session_state["cad_custo"] = info["preco_custo"]
+                    st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+                else:
+                    st.session_state["cad_nome"] = ""
+                    st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+
+    with st.form("form_cadastro", clear_on_submit=False):
+        c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
+        ean = c0.text_input("Código EAN (opcional)", key="cad_ean")
+        nome = c1.text_input("Nome do Produto *", key="cad_nome")
         lote = c2.text_input("Lote (opcional)")
         qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
-        preco_custo = c4.number_input("Custo Unit. (R$)", min_value=0.0, value=0.0, step=0.50, format="%.2f")
+        preco_custo = c4.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
         validade = c5.date_input("Validade *", value=date.today())
 
         if st.form_submit_button("💾 Salvar Produto", type="primary"):
             if nome.strip():
-                adicionar_produto(nome, lote, qtd, preco_custo, validade)
+                adicionar_produto(nome, lote, qtd, preco_custo, validade, ean)
+                st.session_state["cad_ean"] = ""
+                st.session_state["cad_nome"] = ""
+                st.session_state["cad_custo"] = 0.0
                 st.success(f"'{nome}' cadastrado com sucesso!")
                 st.rerun()
             else:
