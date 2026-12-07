@@ -1,4 +1,3 @@
-import os
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
@@ -24,10 +23,111 @@ def iniciar_conexao():
 
 supabase = iniciar_conexao()
 
+# --- HTML EMBUTIDO DO LEITOR DE CÓDIGO DE BARRAS AO VIVO ---
+HTML_LEITOR_EAN = """
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 4px;
+      font-family: sans-serif;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      color: #f8fafc;
+    }
+    #reader {
+      width: 100%;
+      max-width: 400px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #0ea5e9;
+      background: #0f172a;
+    }
+    #status {
+      margin-top: 10px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #38bdf8;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="reader"></div>
+  <div id="status">Iniciando câmera...</div>
+
+  <script>
+    let bloqueado = false;
+    const html5QrCode = new Html5QrCode("reader");
+
+    const config = {
+      fps: 12,
+      qrbox: { width: 250, height: 120 },
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128
+      ]
+    };
+
+    html5QrCode
+      .start(
+        { facingMode: "environment" },
+        config,
+        (decodedText) => {
+          if (bloqueado) return;
+          bloqueado = true;
+
+          if (navigator.vibrate) navigator.vibrate(120);
+          document.getElementById("status").innerText = "✅ Código lido: " + decodedText;
+          document.getElementById("status").style.color = "#4ade80";
+
+          try {
+            const url = new URL(window.parent.location.href);
+            url.searchParams.set("ean_bipado", decodedText);
+            url.searchParams.set("ts", Date.now());
+            window.parent.location.href = url.toString();
+          } catch (e) {
+            document.getElementById("status").innerText =
+              "✅ Código: " + decodedText + " (digite no campo abaixo)";
+          }
+        },
+        () => {}
+      )
+      .then(() => {
+        document.getElementById("status").innerText = "Aponte a câmera para o código de barras";
+      })
+      .catch((err) => {
+        document.getElementById("status").innerText =
+          "⚠️ Permita o acesso à câmera nas configurações do navegador.";
+        document.getElementById("status").style.color = "#f87171";
+      });
+  </script>
+</body>
+</html>
+"""
+
 # --- 1. LOGIN MULTI-LOJAS ---
 def verificar_login():
     if "loja_atual" in st.session_state and st.session_state["loja_atual"] is not None:
         return True
+
+    # Restaura sessão automaticamente se a página recarregou após bipar código
+    loja_token = st.query_params.get("s", "")
+    if loja_token:
+        res_auto = supabase.table("lojas").select("*").eq("senha", loja_token).execute()
+        if res_auto.data and res_auto.data[0].get("ativo", True):
+            st.session_state["loja_atual"] = res_auto.data[0]
+            return True
 
     col_esq, col_centro, col_dir = st.columns([1, 2, 1])
     with col_centro:
@@ -44,6 +144,7 @@ def verificar_login():
                         st.error("Acesso suspenso. Entre em contato com o suporte para regularizar sua assinatura.")
                     else:
                         st.session_state["loja_atual"] = loja
+                        st.query_params["s"] = loja["senha"]
                         st.rerun()
                 else:
                     st.error("Senha não encontrada. Verifique e tente novamente.")
@@ -129,15 +230,23 @@ def buscar_produto_por_ean(ean):
 
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean=""):
     ean_limpo = str(ean).strip() if ean else ""
-    supabase.table("produtos").insert({
+    dados_insert = {
         "loja_id": LOJA_ID,
-        "ean": ean_limpo if ean_limpo else None,
         "nome": nome.strip(),
         "lote": lote.strip() if lote else "-",
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
         "validade": validade.strftime("%Y-%m-%d")
-    }).execute()
+    }
+    if ean_limpo:
+        dados_insert["ean"] = ean_limpo
+
+    try:
+        supabase.table("produtos").insert(dados_insert).execute()
+    except Exception:
+        # Fallback caso a coluna 'ean' ainda não tenha sido criada na tabela produtos
+        dados_insert.pop("ean", None)
+        supabase.table("produtos").insert(dados_insert).execute()
 
     if ean_limpo:
         try:
@@ -223,6 +332,7 @@ col_tit.caption("Controle Inteligente de Validade e Prevenção de Perdas")
 
 if col_sair.button("Sair 🔒", use_container_width=True):
     st.session_state["loja_atual"] = None
+    st.query_params.clear()
     st.rerun()
 
 # --- 5. PROCESSAMENTO DOS DADOS ---
@@ -285,10 +395,14 @@ st.session_state.setdefault("cad_ean", "")
 st.session_state.setdefault("cad_nome", "")
 st.session_state.setdefault("cad_custo", 0.0)
 
-# Captura o EAN caso a câmera tenha acabado de ler um código
 ean_url = st.query_params.get("ean_bipado", "")
 if ean_url:
-    st.query_params.clear()
+    # Remove apenas os parâmetros do bip, mantendo o login ativo
+    if "ean_bipado" in st.query_params:
+        del st.query_params["ean_bipado"]
+    if "ts" in st.query_params:
+        del st.query_params["ts"]
+
     st.session_state["cad_ean"] = ean_url
     st.session_state["scanner_ativo"] = False
     info = buscar_produto_por_ean(ean_url)
@@ -310,9 +424,7 @@ with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=abrir_expander):
         st.rerun()
 
     if st.session_state["scanner_ativo"]:
-        html_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scanner_ean", "index.html")
-        with open(html_path, "r", encoding="utf-8") as f:
-            components.html(f.read(), height=340)
+        components.html(HTML_LEITOR_EAN, height=340)
 
     with st.form("form_cadastro", clear_on_submit=False):
         c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
