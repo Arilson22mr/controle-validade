@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: sans-serif;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    #reader {
+      width: 100%;
+      max-width: 420px;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #0ea5e9;
+    }
+    #status {
+      margin-top: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: #0f172a;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="reader"></div>
+  <div id="status">Aponte a câmera para o código de barras...</div>
+
+  <script>
+    // Comunicação padrão com o Streamlit Component API
+    function sendMessageToStreamlit(type, data) {
+      window.parent.postMessage(
+        Object.assign({ isStreamlitMessage: true, type: type }, data),
+        "*"
+      );
+    }
+
+    function setComponentValue(value) {
+      sendMessageToStreamlit("streamlit:setComponentValue", { value: value });
+    }
+
+    function setFrameHeight(height) {
+      sendMessageToStreamlit("streamlit:setFrameHeight", { height: height });
+    }
+
+    window.addEventListener("message", function (event) {
+      if (event.data.type === "streamlit:render") {
+        setFrameHeight(document.body.scrollHeight + 10);
+      }
+    });
+
+    sendMessageToStreamlit("streamlit:componentReady", { apiVersion: 1 });
+
+    let ultimoCodigo = "";
+    let bloqueado = false;
+
+    const html5QrCode = new Html5QrCode("reader");
+
+    const config = {
+      fps: 12,
+      qrbox: { width: 260, height: 130 },
+      formatsToSupport: [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.CODE_128
+      ]
+    };
+
+    html5QrCode
+      .start(
+        { facingMode: "environment" },
+        config,
+        (decodedText) => {
+          if (bloqueado && decodedText === ultimoCodigo) return;
+
+          ultimoCodigo = decodedText;
+          bloqueado = true;
+
+          // Vibra no celular se suportado
+          if (navigator.vibrate) navigator.vibrate(120);
+
+          document.getElementById("status").innerText = "✅ Código lido: " + decodedText;
+          document.getElementById("status").style.color = "#16a34a";
+
+          // Envia timestamp junto para permitir bipar o mesmo produto novamente depois
+          setComponentValue({
+            ean: decodedText,
+            ts: Date.now()
+          });
+
+          setTimeout(() => {
+            bloqueado = false;
+          }, 2500);
+        },
+        () => {}
+      )
+      .then(() => {
+        setFrameHeight(340);
+      })
+      .catch((err) => {
+        document.getElementById("status").innerText =
+          "⚠️ Não foi possível abrir a câmera. Verifique a permissão do navegador.";
+        document.getElementById("status").style.color = "#dc2626";
+        setFrameHeight(120);
+      });
+  </script>
+</body>
+</html>
