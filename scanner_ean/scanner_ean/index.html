@@ -7,66 +7,42 @@
   <style>
     body {
       margin: 0;
-      padding: 0;
+      padding: 4px;
       font-family: sans-serif;
       background: transparent;
       display: flex;
       flex-direction: column;
       align-items: center;
+      color: #f8fafc;
     }
     #reader {
       width: 100%;
-      max-width: 420px;
+      max-width: 400px;
       border-radius: 12px;
       overflow: hidden;
       border: 2px solid #0ea5e9;
+      background: #0f172a;
     }
     #status {
-      margin-top: 8px;
+      margin-top: 10px;
       font-size: 14px;
       font-weight: 600;
-      color: #0f172a;
+      color: #38bdf8;
       text-align: center;
     }
   </style>
 </head>
 <body>
   <div id="reader"></div>
-  <div id="status">Aponte a câmera para o código de barras...</div>
+  <div id="status">Iniciando câmera...</div>
 
   <script>
-    // Comunicação padrão com o Streamlit Component API
-    function sendMessageToStreamlit(type, data) {
-      window.parent.postMessage(
-        Object.assign({ isStreamlitMessage: true, type: type }, data),
-        "*"
-      );
-    }
-
-    function setComponentValue(value) {
-      sendMessageToStreamlit("streamlit:setComponentValue", { value: value });
-    }
-
-    function setFrameHeight(height) {
-      sendMessageToStreamlit("streamlit:setFrameHeight", { height: height });
-    }
-
-    window.addEventListener("message", function (event) {
-      if (event.data.type === "streamlit:render") {
-        setFrameHeight(document.body.scrollHeight + 10);
-      }
-    });
-
-    sendMessageToStreamlit("streamlit:componentReady", { apiVersion: 1 });
-
-    let ultimoCodigo = "";
     let bloqueado = false;
-
     const html5QrCode = new Html5QrCode("reader");
 
     const config = {
       fps: 12,
-      qrbox: { width: 260, height: 130 },
+      qrbox: { width: 250, height: 120 },
       formatsToSupport: [
         Html5QrcodeSupportedFormats.EAN_13,
         Html5QrcodeSupportedFormats.EAN_8,
@@ -81,37 +57,33 @@
         { facingMode: "environment" },
         config,
         (decodedText) => {
-          if (bloqueado && decodedText === ultimoCodigo) return;
-
-          ultimoCodigo = decodedText;
+          if (bloqueado) return;
           bloqueado = true;
 
-          // Vibra no celular se suportado
           if (navigator.vibrate) navigator.vibrate(120);
-
           document.getElementById("status").innerText = "✅ Código lido: " + decodedText;
-          document.getElementById("status").style.color = "#16a34a";
+          document.getElementById("status").style.color = "#4ade80";
 
-          // Envia timestamp junto para permitir bipar o mesmo produto novamente depois
-          setComponentValue({
-            ean: decodedText,
-            ts: Date.now()
-          });
-
-          setTimeout(() => {
-            bloqueado = false;
-          }, 2500);
+          // Envia o código bipado para o Streamlit pela URL da página pai
+          try {
+            const url = new URL(window.parent.location.href);
+            url.searchParams.set("ean_bipado", decodedText);
+            url.searchParams.set("ts", Date.now());
+            window.parent.location.href = url.toString();
+          } catch (e) {
+            document.getElementById("status").innerText =
+              "✅ Código: " + decodedText + " (digite no campo abaixo)";
+          }
         },
         () => {}
       )
       .then(() => {
-        setFrameHeight(340);
+        document.getElementById("status").innerText = "Aponte a câmera para o código de barras";
       })
       .catch((err) => {
         document.getElementById("status").innerText =
-          "⚠️ Não foi possível abrir a câmera. Verifique a permissão do navegador.";
-        document.getElementById("status").style.color = "#dc2626";
-        setFrameHeight(120);
+          "⚠️ Permita o acesso à câmera nas configurações do navegador.";
+        document.getElementById("status").style.color = "#f87171";
       });
   </script>
 </body>
