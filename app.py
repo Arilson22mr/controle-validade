@@ -1,7 +1,8 @@
 import streamlit as st
-import streamlit.components.v1 as components
 import pandas as pd
 import requests
+from PIL import Image
+from pyzbar.pyzbar import decode as ler_codigo_barras
 from supabase import create_client
 from datetime import datetime, date
 
@@ -23,111 +24,10 @@ def iniciar_conexao():
 
 supabase = iniciar_conexao()
 
-# --- HTML EMBUTIDO DO LEITOR DE CÓDIGO DE BARRAS AO VIVO ---
-HTML_LEITOR_EAN = """
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-  <style>
-    body {
-      margin: 0;
-      padding: 4px;
-      font-family: sans-serif;
-      background: transparent;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      color: #f8fafc;
-    }
-    #reader {
-      width: 100%;
-      max-width: 400px;
-      border-radius: 12px;
-      overflow: hidden;
-      border: 2px solid #0ea5e9;
-      background: #0f172a;
-    }
-    #status {
-      margin-top: 10px;
-      font-size: 14px;
-      font-weight: 600;
-      color: #38bdf8;
-      text-align: center;
-    }
-  </style>
-</head>
-<body>
-  <div id="reader"></div>
-  <div id="status">Iniciando câmera...</div>
-
-  <script>
-    let bloqueado = false;
-    const html5QrCode = new Html5QrCode("reader");
-
-    const config = {
-      fps: 12,
-      qrbox: { width: 250, height: 120 },
-      formatsToSupport: [
-        Html5QrcodeSupportedFormats.EAN_13,
-        Html5QrcodeSupportedFormats.EAN_8,
-        Html5QrcodeSupportedFormats.UPC_A,
-        Html5QrcodeSupportedFormats.UPC_E,
-        Html5QrcodeSupportedFormats.CODE_128
-      ]
-    };
-
-    html5QrCode
-      .start(
-        { facingMode: "environment" },
-        config,
-        (decodedText) => {
-          if (bloqueado) return;
-          bloqueado = true;
-
-          if (navigator.vibrate) navigator.vibrate(120);
-          document.getElementById("status").innerText = "✅ Código lido: " + decodedText;
-          document.getElementById("status").style.color = "#4ade80";
-
-          try {
-            const url = new URL(window.parent.location.href);
-            url.searchParams.set("ean_bipado", decodedText);
-            url.searchParams.set("ts", Date.now());
-            window.parent.location.href = url.toString();
-          } catch (e) {
-            document.getElementById("status").innerText =
-              "✅ Código: " + decodedText + " (digite no campo abaixo)";
-          }
-        },
-        () => {}
-      )
-      .then(() => {
-        document.getElementById("status").innerText = "Aponte a câmera para o código de barras";
-      })
-      .catch((err) => {
-        document.getElementById("status").innerText =
-          "⚠️ Permita o acesso à câmera nas configurações do navegador.";
-        document.getElementById("status").style.color = "#f87171";
-      });
-  </script>
-</body>
-</html>
-"""
-
 # --- 1. LOGIN MULTI-LOJAS ---
 def verificar_login():
     if "loja_atual" in st.session_state and st.session_state["loja_atual"] is not None:
         return True
-
-    # Restaura sessão automaticamente se a página recarregou após bipar código
-    loja_token = st.query_params.get("s", "")
-    if loja_token:
-        res_auto = supabase.table("lojas").select("*").eq("senha", loja_token).execute()
-        if res_auto.data and res_auto.data[0].get("ativo", True):
-            st.session_state["loja_atual"] = res_auto.data[0]
-            return True
 
     col_esq, col_centro, col_dir = st.columns([1, 2, 1])
     with col_centro:
@@ -144,7 +44,6 @@ def verificar_login():
                         st.error("Acesso suspenso. Entre em contato com o suporte para regularizar sua assinatura.")
                     else:
                         st.session_state["loja_atual"] = loja
-                        st.query_params["s"] = loja["senha"]
                         st.rerun()
                 else:
                     st.error("Senha não encontrada. Verifique e tente novamente.")
@@ -244,7 +143,6 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean=""):
     try:
         supabase.table("produtos").insert(dados_insert).execute()
     except Exception:
-        # Fallback caso a coluna 'ean' ainda não tenha sido criada na tabela produtos
         dados_insert.pop("ean", None)
         supabase.table("produtos").insert(dados_insert).execute()
 
@@ -332,7 +230,6 @@ col_tit.caption("Controle Inteligente de Validade e Prevenção de Perdas")
 
 if col_sair.button("Sair 🔒", use_container_width=True):
     st.session_state["loja_atual"] = None
-    st.query_params.clear()
     st.rerun()
 
 # --- 5. PROCESSAMENTO DOS DADOS ---
@@ -389,42 +286,41 @@ k5.metric("💰 Risco (≤ 30d)", f"R$ {risco_financeiro_30d:,.2f}")
 
 st.divider()
 
-# --- 7. CADASTRO DE NOVO LOTE (COM LEITOR DE CÓDIGO DE BARRAS AO VIVO) ---
+# --- 7. CADASTRO DE NOVO LOTE (COM CÂMERA NATIVA DO STREAMLIT) ---
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("cad_ean", "")
 st.session_state.setdefault("cad_nome", "")
 st.session_state.setdefault("cad_custo", 0.0)
 
-ean_url = st.query_params.get("ean_bipado", "")
-if ean_url:
-    # Remove apenas os parâmetros do bip, mantendo o login ativo
-    if "ean_bipado" in st.query_params:
-        del st.query_params["ean_bipado"]
-    if "ts" in st.query_params:
-        del st.query_params["ts"]
-
-    st.session_state["cad_ean"] = ean_url
-    st.session_state["scanner_ativo"] = False
-    info = buscar_produto_por_ean(ean_url)
-    if info["nome"]:
-        st.session_state["cad_nome"] = info["nome"]
-        if info["preco_custo"] > 0:
-            st.session_state["cad_custo"] = info["preco_custo"]
-        st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
-    else:
-        st.session_state["cad_nome"] = ""
-        st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
-
-abrir_expander = st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])
-
-with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=abrir_expander):
+with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
     label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
     if st.button(label_cam, use_container_width=True):
         st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
         st.rerun()
 
     if st.session_state["scanner_ativo"]:
-        components.html(HTML_LEITOR_EAN, height=340)
+        foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
+        if foto_codigo is not None:
+            imagem = Image.open(foto_codigo)
+            codigos = ler_codigo_barras(imagem)
+            if codigos:
+                ean_lido = codigos[0].data.decode("utf-8").strip()
+                st.session_state["cad_ean"] = ean_lido
+                st.session_state["scanner_ativo"] = False
+
+                with st.spinner(f"Buscando produto {ean_lido}..."):
+                    info = buscar_produto_por_ean(ean_lido)
+                    if info["nome"]:
+                        st.session_state["cad_nome"] = info["nome"]
+                        if info["preco_custo"] > 0:
+                            st.session_state["cad_custo"] = info["preco_custo"]
+                        st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+                    else:
+                        st.session_state["cad_nome"] = ""
+                        st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+                st.rerun()
+            else:
+                st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
 
     with st.form("form_cadastro", clear_on_submit=False):
         c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
@@ -455,89 +351,4 @@ if dados_processados:
         if st.button("📲 Enviar Alerta Crítico (≤ 30 dias) no Telegram", use_container_width=True):
             ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
             if ok:
-                st.toast(msg, icon="✅")
-                st.success(msg)
-            else:
-                st.warning(msg)
-
-    with col_acao2:
-        df_export = df.drop(columns=["Validade_ISO"])
-        csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
-        st.download_button(
-            label="📥 Baixar Planilha (Excel/CSV)",
-            data=csv,
-            file_name=f"estoque_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.csv",
-            mime="text/csv",
-            use_container_width=True
-        )
-
-    col_busca, col_filtro = st.columns([3, 2])
-    termo_busca = col_busca.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
-    filtro_status = col_filtro.selectbox(
-        "Filtrar por situação:",
-        ["Todos", "Apenas Críticos (≤ 30 dias)", "🔴 VENCIDO", "🟠 URGENTE (≤ 7d)", "🟡 ATENÇÃO (≤ 30d)", "🟢 OK"]
-    )
-
-    df_filtrado = df.copy()
-    if termo_busca.strip():
-        mask = (
-            df_filtrado["Produto"].str.contains(termo_busca, case=False, na=False) |
-            df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False)
-        )
-        df_filtrado = df_filtrado[mask]
-
-    if filtro_status == "Apenas Críticos (≤ 30 dias)":
-        df_filtrado = df_filtrado[df_filtrado["Dias Restantes"] <= 30]
-    elif filtro_status != "Todos":
-        df_filtrado = df_filtrado[df_filtrado["Status"] == filtro_status]
-
-    colunas_visiveis = ["Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)", "Total Lote (R$)", "Validade", "Dias Restantes"]
-    st.dataframe(
-        df_filtrado[colunas_visiveis],
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-            "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-        }
-    )
-
-    st.divider()
-
-    # --- 9. EDITAR OU EXCLUIR PRODUTO SALVO ---
-    tab_editar, tab_excluir = st.tabs(["✏️ Editar Produto Salvo", "🗑️ Dar Baixa / Excluir Lote"])
-
-    opcoes_itens = {
-        f"ID {row['ID']} — {row['Produto']} (Lote: {row['Lote']} | Val: {row['Validade']})": row
-        for _, row in df.iterrows()
-    }
-
-    with tab_editar:
-        item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
-        dados_item = opcoes_itens[item_escolhido_edit]
-
-        with st.form("form_edicao"):
-            e1, e2, e3, e4, e5 = st.columns([3, 2, 1, 1.5, 2])
-            novo_nome = e1.text_input("Nome do Produto", value=dados_item["Produto"])
-            novo_lote = e2.text_input("Lote", value=dados_item["Lote"])
-            nova_qtd = e3.number_input("Quantidade", min_value=1, value=int(dados_item["Qtd"]), step=1)
-            novo_custo = e4.number_input("Custo Unit. (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
-            nova_validade = e5.date_input("Data de Validade", value=dados_item["Validade_ISO"])
-
-            if st.form_submit_button("✅ Salvar Alterações", type="primary"):
-                if novo_nome.strip():
-                    atualizar_produto(int(dados_item["ID"]), novo_nome, novo_lote, nova_qtd, novo_custo, nova_validade)
-                    st.success("Produto atualizado com sucesso!")
-                    st.rerun()
-                else:
-                    st.error("O nome do produto não pode ficar em branco.")
-
-    with tab_excluir:
-        col_del1, col_del2 = st.columns([3, 1])
-        item_escolhido_del = col_del1.selectbox("Selecione o lote vendido ou descartado:", list(opcoes_itens.keys()), key="sel_del")
-        if col_del2.button("🗑️ Remover Definitivamente", use_container_width=True):
-            remover_produto(int(opcoes_itens[item_escolhido_del]["ID"]))
-            st.warning("Lote removido do estoque!")
-            st.rerun()
-else:
-    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto / Lote' acima para começar.")
+                st
