@@ -1,8 +1,9 @@
 import streamlit as st
 import pandas as pd
 import requests
+import xml.etree.ElementTree as ET
 from supabase import create_client
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 
 try:
     from PIL import Image
@@ -168,6 +169,206 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean=""):
         except Exception:
             pass
 
+def adicionar_produtos_em_lote(lista_registros):
+    """Insere vários produtos de uma só vez no Supabase e atualiza o catálogo EAN."""
+    registros_banco = []
+    catalogo_upsert = {}
+
+    for reg in lista_registros:
+        nome = str(reg.get("Produto") or "").strip()
+        if not nome:
+            continue
+
+        ean_limpo = str(reg.get("EAN") or "").strip()
+        if ean_limpo.upper() in ("", "SEM GTIN", "NONE", "NAN"):
+            ean_limpo = ""
+
+        lote = str(reg.get("Lote") or "-").strip() or "-"
+        qtd = max(1, int(float(reg.get("Qtd") or 1)))
+        custo = max(0.0, float(reg.get("Custo Unit. (R$)") or 0.0))
+
+        val_raw = reg.get("Validade")
+        if isinstance(val_raw, datetime):
+            val_str = val_raw.strftime("%Y-%m-%d")
+        elif isinstance(val_raw, date):
+            val_str = val_raw.strftime("%Y-%m-%d")
+        else:
+            val_str = pd.to_datetime(val_raw, dayfirst=True).strftime("%Y-%m-%d")
+
+        item_db = {
+            "loja_id": LOJA_ID,
+            "nome": nome,
+            "lote": lote,
+            "quantidade": qtd,
+            "preco_custo": custo,
+            "validade": val_str,
+        }
+        if ean_limpo:
+            item_db["ean"] = ean_limpo
+            catalogo_upsert[ean_limpo] = nome
+
+        registros_banco.append(item_db)
+
+    if not registros_banco:
+        return 0
+
+    try:
+        supabase.table("produtos").insert(registros_banco).execute()
+    except Exception:
+        for item in registros_banco:
+            item.pop("ean", None)
+        supabase.table("produtos").insert(registros_banco).execute()
+
+    if catalogo_upsert:
+        try:
+            lista_cat = [{"ean": k, "nome_produto": v} for k, v in catalogo_upsert.items()]
+            supabase.table("catalogo_ean").upsert(lista_cat).execute()
+        except Exception:
+            pass
+
+    return len(registros_banco)
+
+def ler_xml_nfe(arquivo_bytes):
+    """Extrai os itens de um arquivo XML de NF-e (padrão SEFAZ Brasil)."""
+    root = ET.fromstring(arquivo_bytes)
+    itens = []
+    validade_padrao = date.today() + timedelta(days=30)
+
+    # Ignora namespaces XML usando local-name via endswith
+    for det in root.iter():
+        if det.tag.endswith("det"):
+            prod = None
+            rastro = None
+            for filho in det:
+                if filho.tag.endswith("prod"):
+                    prod = filho
+                    for sub in filho:
+                        if sub.tag.endswith("rastro"):
+                            rastro = sub
+            if prod is None:
+                continue
+
+            dados_prod = {}
+            for campo in prod:
+                nome_tag = campo.tag.split("}")[-1]
+                dados_prod[nome_tag] = (campo.text or "").strip()
+
+            ean = dados_prod.get("cEAN", "")
+            if not ean or ean.upper() == "SEM GTIN":
+                ean = dados_prod.get("cEANTrib", "")
+            if ean.upper() == "SEM GTIN":
+                ean = ""
+
+            nome = dados_prod.get("xProd", "")
+            try:
+                qtd = max(1, int(round(float(dados_prod.get("qCom", "1")))))
+            except ValueError:
+                qtd = 1
+
+            try:
+                custo = round(float(dados_prod.get("vUnCom", "0")), 2)
+            except ValueError:
+                custo = 0.0
+
+            lote = "-"
+            validade = validade_padrao
+            if rastro is not None:
+                dados_rastro = {c.tag.split("}")[-1]: (c.text or "").strip() for c in rastro}
+                if dados_rastro.get("nLote"):
+                    lote = dados_rastro["nLote"]
+                if dados_rastro.get("dVal"):
+                    try:
+                        validade = datetime.strptime(dados_rastro["dVal"], "%Y-%m-%d").date()
+                    except ValueError:
+                        pass
+
+            if nome:
+                itens.append({
+                    "Importar": True,
+                    "EAN": ean,
+                    "Produto": nome,
+                    "Lote": lote,
+                    "Qtd": qtd,
+                    "Custo Unit. (R$)": custo,
+                    "Validade": validade,
+                })
+
+    return pd.DataFrame(itens)
+
+def ler_planilha_importacao(arquivo):
+    """Lê planilha CSV ou Excel (.xlsx) e padroniza as colunas para importação."""
+    if arquivo.name.lower().endswith(".csv"):
+        try:
+            df_in = pd.read_csv(arquivo, sep=None, engine="python")
+        except Exception:
+            arquivo.seek(0)
+            df_in = pd.read_csv(arquivo, sep=";")
+    else:
+        df_in = pd.read_excel(arquivo)
+
+    cols_map = {str(c).strip().lower(): c for c in df_in.columns}
+
+    def achar_col(possiveis):
+        for p in possiveis:
+            for k, orig in cols_map.items():
+                if p in k:
+                    return orig
+        return None
+
+    col_nome = achar_col(["produto", "nome", "descri"])
+    col_ean = achar_col(["ean", "barra", "gtin", "codigo"])
+    col_lote = achar_col(["lote"])
+    col_qtd = achar_col(["qtd", "quant"])
+    col_custo = achar_col(["custo", "valor", "preco", "preço"])
+    col_val = achar_col(["validade", "vencimento", "data"])
+
+    if not col_nome:
+        return pd.DataFrame()
+
+    validade_padrao = date.today() + timedelta(days=30)
+    linhas = []
+    for _, row in df_in.iterrows():
+        nome = str(row[col_nome]).strip() if pd.notna(row[col_nome]) else ""
+        if not nome:
+            continue
+
+        ean = str(row[col_ean]).strip() if col_ean and pd.notna(row[col_ean]) else ""
+        if ean.endswith(".0"):
+            ean = ean[:-2]
+        if ean.upper() == "SEM GTIN":
+            ean = ""
+
+        lote = str(row[col_lote]).strip() if col_lote and pd.notna(row[col_lote]) else "-"
+        try:
+            qtd = max(1, int(float(row[col_qtd]))) if col_qtd and pd.notna(row[col_qtd]) else 1
+        except Exception:
+            qtd = 1
+
+        try:
+            custo_str = str(row[col_custo]).replace("R$", "").replace(",", ".").strip()
+            custo = round(float(custo_str), 2) if col_custo and pd.notna(row[col_custo]) else 0.0
+        except Exception:
+            custo = 0.0
+
+        validade = validade_padrao
+        if col_val and pd.notna(row[col_val]):
+            try:
+                validade = pd.to_datetime(row[col_val], dayfirst=True).date()
+            except Exception:
+                pass
+
+        linhas.append({
+            "Importar": True,
+            "EAN": ean,
+            "Produto": nome,
+            "Lote": lote or "-",
+            "Qtd": qtd,
+            "Custo Unit. (R$)": custo,
+            "Validade": validade,
+        })
+
+    return pd.DataFrame(linhas)
+
 def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade):
     supabase.table("produtos").update({
         "nome": nome.strip(),
@@ -300,62 +501,115 @@ k5.metric("💰 Risco (≤ 30d)", f"R$ {risco_financeiro_30d:,.2f}")
 
 st.divider()
 
-# --- 7. CADASTRO DE NOVO LOTE (COM CÂMERA NATIVA DO STREAMLIT) ---
+# --- 7. CADASTRO DE NOVO LOTE (CÂMERA + MANUAL + IMPORTAÇÃO XML/PLANILHA) ---
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("cad_ean", "")
 st.session_state.setdefault("cad_nome", "")
 st.session_state.setdefault("cad_custo", 0.0)
 
-with st.expander("➕ Cadastrar Novo Produto / Lote", expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
-    if CAMERA_DISPONIVEL:
-        label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
-        if st.button(label_cam, use_container_width=True):
-            st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
-            st.rerun()
+with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
+    aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Código de Barras", "📥 Importar Nota Fiscal (XML) ou Planilha"])
 
-        if st.session_state["scanner_ativo"]:
-            foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
-            if foto_codigo is not None:
-                imagem = Image.open(foto_codigo)
-                codigos = ler_codigo_barras(imagem)
-                if codigos:
-                    ean_lido = codigos[0].data.decode("utf-8").strip()
-                    st.session_state["cad_ean"] = ean_lido
-                    st.session_state["scanner_ativo"] = False
+    # --- ABA 1: CADASTRO UNITÁRIO + CÂMERA ---
+    with aba_unit:
+        if CAMERA_DISPONIVEL:
+            label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
+            if st.button(label_cam, use_container_width=True):
+                st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
+                st.rerun()
 
-                    with st.spinner(f"Buscando produto {ean_lido}..."):
-                        info = buscar_produto_por_ean(ean_lido)
-                        if info["nome"]:
-                            st.session_state["cad_nome"] = info["nome"]
-                            if info["preco_custo"] > 0:
-                                st.session_state["cad_custo"] = info["preco_custo"]
-                            st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
-                        else:
-                            st.session_state["cad_nome"] = ""
-                            st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+            if st.session_state["scanner_ativo"]:
+                foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
+                if foto_codigo is not None:
+                    imagem = Image.open(foto_codigo)
+                    codigos = ler_codigo_barras(imagem)
+                    if codigos:
+                        ean_lido = codigos[0].data.decode("utf-8").strip()
+                        st.session_state["cad_ean"] = ean_lido
+                        st.session_state["scanner_ativo"] = False
+
+                        with st.spinner(f"Buscando produto {ean_lido}..."):
+                            info = buscar_produto_por_ean(ean_lido)
+                            if info["nome"]:
+                                st.session_state["cad_nome"] = info["nome"]
+                                if info["preco_custo"] > 0:
+                                    st.session_state["cad_custo"] = info["preco_custo"]
+                                st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+                            else:
+                                st.session_state["cad_nome"] = ""
+                                st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+                        st.rerun()
+                    else:
+                        st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
+
+        with st.form("form_cadastro", clear_on_submit=False):
+            c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
+            ean = c0.text_input("Código EAN (opcional)", key="cad_ean")
+            nome = c1.text_input("Nome do Produto *", key="cad_nome")
+            lote = c2.text_input("Lote (opcional)")
+            qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
+            preco_custo = c4.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
+            validade = c5.date_input("Validade *", value=date.today())
+
+            if st.form_submit_button("💾 Salvar Produto", type="primary"):
+                if nome.strip():
+                    adicionar_produto(nome, lote, qtd, preco_custo, validade, ean)
+                    st.session_state["cad_ean"] = ""
+                    st.session_state["cad_nome"] = ""
+                    st.session_state["cad_custo"] = 0.0
+                    st.success(f"'{nome}' cadastrado com sucesso!")
                     st.rerun()
                 else:
-                    st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
+                    st.error("Preencha o nome do produto.")
 
-    with st.form("form_cadastro", clear_on_submit=False):
-        c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
-        ean = c0.text_input("Código EAN (opcional)", key="cad_ean")
-        nome = c1.text_input("Nome do Produto *", key="cad_nome")
-        lote = c2.text_input("Lote (opcional)")
-        qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
-        preco_custo = c4.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
-        validade = c5.date_input("Validade *", value=date.today())
+    # --- ABA 2: IMPORTAÇÃO EM MASSA (XML NF-e / CSV / EXCEL) ---
+    with aba_lote:
+        st.caption("Envie o arquivo **XML da Nota Fiscal (NF-e)** do fornecedor ou uma planilha (**CSV / Excel**). Depois, preencha apenas as datas de validade na tabela e salve tudo de uma vez.")
+        arquivo_import = st.file_uploader(
+            "Selecione o XML da NF-e ou Planilha:",
+            type=["xml", "csv", "xlsx"],
+            key="uploader_nfe"
+        )
 
-        if st.form_submit_button("💾 Salvar Produto", type="primary"):
-            if nome.strip():
-                adicionar_produto(nome, lote, qtd, preco_custo, validade, ean)
-                st.session_state["cad_ean"] = ""
-                st.session_state["cad_nome"] = ""
-                st.session_state["cad_custo"] = 0.0
-                st.success(f"'{nome}' cadastrado com sucesso!")
-                st.rerun()
-            else:
-                st.error("Preencha o nome do produto.")
+        if arquivo_import is not None:
+            try:
+                if arquivo_import.name.lower().endswith(".xml"):
+                    df_importado = ler_xml_nfe(arquivo_import.read())
+                else:
+                    df_importado = ler_planilha_importacao(arquivo_import)
+
+                if df_importado.empty:
+                    st.warning("Não encontrei itens válidos neste arquivo. Verifique se é um XML de NF-e válido ou uma planilha com coluna 'Produto'.")
+                else:
+                    st.info(f"**{len(df_importado)} produto(s)** encontrados! Desmarque itens que não têm validade (ex: sacolas) e ajuste a coluna **Validade**:")
+
+                    df_editado = st.data_editor(
+                        df_importado,
+                        use_container_width=True,
+                        hide_index=True,
+                        num_rows="dynamic",
+                        column_config={
+                            "Importar": st.column_config.CheckboxColumn("Importar?", default=True),
+                            "EAN": st.column_config.TextColumn("Código EAN"),
+                            "Produto": st.column_config.TextColumn("Nome do Produto", required=True),
+                            "Lote": st.column_config.TextColumn("Lote"),
+                            "Qtd": st.column_config.NumberColumn("Qtd", min_value=1, step=1),
+                            "Custo Unit. (R$)": st.column_config.NumberColumn("Custo Unit. (R$)", min_value=0.0, format="R$ %.2f"),
+                            "Validade": st.column_config.DateColumn("Validade *", format="DD/MM/YYYY", required=True),
+                        },
+                        key="editor_importacao_nfe"
+                    )
+
+                    selecionados = df_editado[df_editado["Importar"] == True]
+                    if st.button(f"💾 Importar {len(selecionados)} Produto(s) para o Estoque", type="primary", use_container_width=True):
+                        if selecionados.empty:
+                            st.warning("Marque pelo menos 1 item na coluna 'Importar?' para salvar.")
+                        else:
+                            qtd_salvos = adicionar_produtos_em_lote(selecionados.to_dict(orient="records"))
+                            st.success(f"✅ {qtd_salvos} lote(s) importado(s) com sucesso para o estoque!")
+                            st.rerun()
+            except Exception as erro_xml:
+                st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
 # --- 8. TABELA, BUSCA, FILTROS E EXPORTAÇÃO ---
 if dados_processados:
@@ -454,4 +708,4 @@ if dados_processados:
             st.warning("Lote removido do estoque!")
             st.rerun()
 else:
-    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto / Lote' acima para começar.")
+    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)' acima para começar.")
