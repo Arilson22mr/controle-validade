@@ -77,13 +77,10 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
 
     if preco_venda_cadastrado is not None and float(preco_venda_cadastrado) > 0:
         preco_base = float(preco_venda_cadastrado)
-        origem_preco = "cadastrado"
     elif custo > 0:
         preco_base = round(custo * 1.35, 2)
-        origem_preco = "estimado"
     else:
         preco_base = 0.0
-        origem_preco = "sem_preco"
 
     if dias_restantes < 0:
         return {
@@ -112,7 +109,7 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
 
     if preco_base <= 0:
         return {
-            "resumo": f"🏷️ Sugerir {pct_sugerido}% OFF (informe preço/custo)",
+            "resumo": f"🏷️ Sugerido {pct_sugerido}% OFF (informe preço/custo)",
             "etiqueta": f"PROMOÇÃO VALIDADE — {pct_sugerido}% OFF",
             "desconto_pct": pct_sugerido,
             "preco_de": 0.0,
@@ -126,14 +123,18 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
         preco_promo = round(custo, 2)
         limitado_pelo_custo = True
 
-    pct_real = int(round(((preco_base - preco_promo) / preco_base) * 100)) if preco_base > 0 else 0
-    trava_txt = " [piso custo]" if limitado_pelo_custo else ""
-    resumo = f"🏷️ {pct_real}% OFF → R$ {preco_promo:,.2f}{trava_txt}"
+    if limitado_pelo_custo:
+        resumo = f"🏷️ Sugerido {pct_sugerido}% OFF → R$ {preco_promo:,.2f} [piso custo]"
+        pct_exibido = pct_sugerido
+    else:
+        pct_real = int(round(((preco_base - preco_promo) / preco_base) * 100)) if preco_base > 0 else pct_sugerido
+        resumo = f"🏷️ {pct_real}% OFF: R$ {preco_base:,.2f} → R$ {preco_promo:,.2f}"
+        pct_exibido = pct_real
 
     return {
         "resumo": resumo,
         "etiqueta": resumo,
-        "desconto_pct": pct_real,
+        "desconto_pct": pct_exibido,
         "preco_de": preco_base,
         "preco_por": preco_promo,
     }
