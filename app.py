@@ -30,49 +30,81 @@ def iniciar_conexao():
 
 supabase = iniciar_conexao()
 
-# --- 1. LOGIN MULTI-LOJAS E PERFIS (ADMIN / GERENTE / REPOSITOR) ---
-def autenticar_por_senha(senha):
-    senha = senha.strip()
-    if not senha:
-        return None, None, "Informe a senha de acesso."
+# --- 1. LOGIN MULTI-LOJAS (CÓDIGO DA LOJA + SENHA DO USUÁRIO OU DA LOJA) ---
+def buscar_loja_por_codigo(codigo_loja):
+    codigo = str(codigo_loja).strip()
+    if not codigo:
+        return None
 
-    # 1. Verifica primeiro se é um usuário específico da loja (usuarios_loja)
+    # 1. Tenta buscar pela coluna opcional 'codigo_loja' (case-insensitive)
     try:
-        res_usr = supabase.table("usuarios_loja").select("*").eq("senha", senha).execute()
+        res_cod = supabase.table("lojas").select("*").ilike("codigo_loja", codigo).limit(1).execute()
+        if res_cod.data:
+            return res_cod.data[0]
+    except Exception:
+        pass
+
+    # 2. Se for número, busca direto pelo 'id' da loja (ex: 1, 2, 3...)
+    if codigo.isdigit():
+        res_id = supabase.table("lojas").select("*").eq("id", int(codigo)).limit(1).execute()
+        if res_id.data:
+            return res_id.data[0]
+
+    return None
+
+def autenticar_loja_e_usuario(codigo_loja, senha):
+    codigo = str(codigo_loja).strip()
+    senha = str(senha).strip()
+
+    if not codigo or not senha:
+        return None, None, "Informe o Código da Loja e a Senha de acesso."
+
+    loja_obj = buscar_loja_por_codigo(codigo)
+    if not loja_obj:
+        return None, None, "Código da loja não encontrado. Verifique com o administrador."
+
+    if not loja_obj.get("ativo", True):
+        return None, None, "Acesso desta loja está suspenso. Regularize sua assinatura."
+
+    loja_id = loja_obj["id"]
+
+    # 1. Verifica se a senha pertence a um funcionário cadastrado naquela loja específica
+    try:
+        res_usr = (
+            supabase.table("usuarios_loja")
+            .select("*")
+            .eq("loja_id", loja_id)
+            .eq("senha", senha)
+            .limit(1)
+            .execute()
+        )
         if res_usr.data:
             usr = res_usr.data[0]
             if not usr.get("ativo", True):
                 return None, None, "Este acesso de funcionário está desativado."
-            res_loja = supabase.table("lojas").select("*").eq("id", usr["loja_id"]).execute()
-            if res_loja.data:
-                loja_obj = res_loja.data[0]
-                if not loja_obj.get("ativo", True):
-                    return None, None, "Acesso da loja suspenso. Regularize sua assinatura."
-                perfil = {
-                    "id": usr["id"],
-                    "nome": usr["nome"],
-                    "cargo": usr.get("cargo", "repositor").lower(),
-                    "senha": senha,
-                }
-                return loja_obj, perfil, None
+            perfil = {
+                "id": usr["id"],
+                "nome": usr["nome"],
+                "cargo": usr.get("cargo", "repositor").lower(),
+                "senha": senha,
+                "codigo_loja": codigo,
+            }
+            return loja_obj, perfil, None
     except Exception:
         pass
 
-    # 2. Fallback para senha mestra da loja (entra como Admin / Dono)
-    res_loja_mestra = supabase.table("lojas").select("*").eq("senha", senha).execute()
-    if res_loja_mestra.data:
-        loja_obj = res_loja_mestra.data[0]
-        if not loja_obj.get("ativo", True):
-            return None, None, "Acesso suspenso. Entre em contato com o suporte para regularizar sua assinatura."
+    # 2. Verifica se é a senha mestra daquela loja (entra como Admin / Dono)
+    if str(loja_obj.get("senha") or "").strip() == senha:
         perfil = {
             "id": None,
             "nome": f"Admin ({loja_obj['nome_loja']})",
             "cargo": "admin",
             "senha": senha,
+            "codigo_loja": codigo,
         }
         return loja_obj, perfil, None
 
-    return None, None, "Senha não encontrada. Verifique e tente novamente."
+    return None, None, "Senha incorreta para esta loja. Verifique e tente novamente."
 
 def verificar_login():
     if (
@@ -83,9 +115,10 @@ def verificar_login():
     ):
         return True
 
-    token_url = st.query_params.get("s", "")
-    if token_url:
-        loja_obj, perfil_obj, _ = autenticar_por_senha(token_url)
+    param_loja = st.query_params.get("l", "")
+    param_senha = st.query_params.get("s", "")
+    if param_loja and param_senha:
+        loja_obj, perfil_obj, _ = autenticar_loja_e_usuario(param_loja, param_senha)
         if loja_obj and perfil_obj:
             st.session_state["loja_atual"] = loja_obj
             st.session_state["usuario_atual"] = perfil_obj
@@ -95,17 +128,26 @@ def verificar_login():
     with col_centro:
         st.title("📅 ValidadePro")
         st.subheader("Acesso ao Painel da Loja")
-        senha_digitada = st.text_input("Digite sua senha de acesso (Loja ou Funcionário):", type="password")
+        with st.form("form_login_loja"):
+            codigo_digitado = st.text_input(
+                "Código da Loja:",
+                placeholder="Ex: 1 ou mercadinho",
+            )
+            senha_digitada = st.text_input(
+                "Senha (Loja ou Funcionário):",
+                type="password",
+            )
 
-        if st.button("Entrar no Sistema", use_container_width=True, type="primary"):
-            loja_obj, perfil_obj, erro_msg = autenticar_por_senha(senha_digitada)
-            if loja_obj and perfil_obj:
-                st.session_state["loja_atual"] = loja_obj
-                st.session_state["usuario_atual"] = perfil_obj
-                st.query_params["s"] = perfil_obj["senha"]
-                st.rerun()
-            else:
-                st.error(erro_msg)
+            if st.form_submit_button("Entrar no Sistema", use_container_width=True, type="primary"):
+                loja_obj, perfil_obj, erro_msg = autenticar_loja_e_usuario(codigo_digitado, senha_digitada)
+                if loja_obj and perfil_obj:
+                    st.session_state["loja_atual"] = loja_obj
+                    st.session_state["usuario_atual"] = perfil_obj
+                    st.query_params["l"] = str(codigo_digitado).strip()
+                    st.query_params["s"] = perfil_obj["senha"]
+                    st.rerun()
+                else:
+                    st.error(erro_msg)
     return False
 
 if not verificar_login():
@@ -677,9 +719,10 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     return False, f"Erro no Telegram: {resposta.text}"
 
 # --- 6. CABEÇALHO DA LOJA ---
+codigo_exibicao = loja.get("codigo_loja") or LOJA_ID
 col_tit, col_sair = st.columns([5, 1])
 col_tit.title(f"📅 {loja['nome_loja']}")
-col_tit.caption(f"Logado como: **{usuario['nome']}** ({LABELS_CARGO.get(CARGO, CARGO)})")
+col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario['nome']}** ({LABELS_CARGO.get(CARGO, CARGO)})")
 
 if col_sair.button("Sair 🔒", use_container_width=True):
     st.session_state["loja_atual"] = None
@@ -740,7 +783,6 @@ for item in produtos_salvos:
         "Desconto_Pct": sug["desconto_pct"],
     })
 
-# Cálculo de Prejuízo Evitado vs. Perda a partir do log de auditoria
 prejuizo_evitado_total = sum(
     float(l.get("valor_total") or 0)
     for l in logs_auditoria
@@ -1098,11 +1140,11 @@ if dados_processados:
     # ABA: EQUIPE & PERMISSÕES (SOMENTE ADMIN / DONO)
     if PODE_GERENCIAR_EQUIPE:
         with abas_rodape[idx_aba]:
-            st.caption("Crie senhas individuais para **Gerentes** e **Repositores** da sua loja. O Repositor não vê custos nem pode alterar registros antigos.")
+            st.caption(f"Para acessar esta loja, a equipe deve informar o **Código da Loja (`{codigo_exibicao}`)** e a **senha individual** cadastrada abaixo.")
             with st.form("form_novo_usuario"):
                 u1, u2, u3 = st.columns([2.5, 2, 1.5])
                 nome_usr = u1.text_input("Nome do Funcionário *", placeholder="Ex: Carlos (Repositor)")
-                senha_usr = u2.text_input("Senha exclusiva de acesso *", placeholder="Ex: carlos2026")
+                senha_usr = u2.text_input("Senha de acesso nesta loja *", placeholder="Ex: 1234")
                 cargo_usr = u3.selectbox("Perfil de Acesso", ["repositor", "gerente", "admin"])
 
                 if st.form_submit_button("➕ Cadastrar Funcionário", type="primary"):
@@ -1117,8 +1159,8 @@ if dados_processados:
                             }).execute()
                             st.success(f"Acesso criado para {nome_usr} ({cargo_usr})!")
                             st.rerun()
-                        except Exception as err_usr:
-                            st.error(f"Não foi possível criar (verifique se a senha já está em uso): {err_usr}")
+                        except Exception:
+                            st.error("Já existe um funcionário nesta mesma loja usando essa senha. Escolha outra.")
                     else:
                         st.warning("Preencha nome e senha do funcionário.")
 
