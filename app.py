@@ -30,13 +30,34 @@ def iniciar_conexao():
 
 supabase = iniciar_conexao()
 
-# --- 1. LOGIN MULTI-LOJAS (CÓDIGO DA LOJA + SENHA DO USUÁRIO OU DA LOJA) ---
+# --- 1. LOGIN MULTI-LOJAS E MATRIZ / REDE ---
+def buscar_rede_por_codigo(codigo):
+    codigo = str(codigo).strip()
+    if not codigo:
+        return None
+
+    try:
+        res_cod = supabase.table("redes").select("*").ilike("codigo_rede", codigo).limit(1).execute()
+        if res_cod.data:
+            return res_cod.data[0]
+    except Exception:
+        pass
+
+    if codigo.isdigit():
+        try:
+            res_id = supabase.table("redes").select("*").eq("id", int(codigo)).limit(1).execute()
+            if res_id.data:
+                return res_id.data[0]
+        except Exception:
+            pass
+
+    return None
+
 def buscar_loja_por_codigo(codigo_loja):
     codigo = str(codigo_loja).strip()
     if not codigo:
         return None
 
-    # 1. Tenta buscar pela coluna opcional 'codigo_loja' (case-insensitive)
     try:
         res_cod = supabase.table("lojas").select("*").ilike("codigo_loja", codigo).limit(1).execute()
         if res_cod.data:
@@ -44,7 +65,6 @@ def buscar_loja_por_codigo(codigo_loja):
     except Exception:
         pass
 
-    # 2. Se for número, busca direto pelo 'id' da loja (ex: 1, 2, 3...)
     if codigo.isdigit():
         res_id = supabase.table("lojas").select("*").eq("id", int(codigo)).limit(1).execute()
         if res_id.data:
@@ -52,23 +72,54 @@ def buscar_loja_por_codigo(codigo_loja):
 
     return None
 
-def autenticar_loja_e_usuario(codigo_loja, senha):
-    codigo = str(codigo_loja).strip()
+def autenticar_acesso(codigo, senha, modo="loja"):
+    codigo = str(codigo).strip()
     senha = str(senha).strip()
 
     if not codigo or not senha:
-        return None, None, "Informe o Código da Loja e a Senha de acesso."
+        return None, "Informe o Código e a Senha de acesso."
 
+    # MODO MATRIZ / REDE
+    if modo == "rede":
+        rede_obj = buscar_rede_por_codigo(codigo)
+        if not rede_obj:
+            return None, "Código da Rede não encontrado."
+        if not rede_obj.get("ativo", True):
+            return None, "Acesso desta rede está suspenso. Regularize sua assinatura."
+        if str(rede_obj.get("senha_matriz") or "").strip() != senha:
+            return None, "Senha da Matriz incorreta."
+
+        res_filiais = (
+            supabase.table("lojas")
+            .select("*")
+            .eq("rede_id", rede_obj["id"])
+            .eq("ativo", True)
+            .order("id")
+            .execute()
+        )
+        filiais = res_filiais.data or []
+        if not filiais:
+            return None, "Nenhuma filial ativa vinculada a esta rede ainda."
+
+        sessao = {
+            "tipo": "rede",
+            "rede": rede_obj,
+            "filiais": filiais,
+            "codigo": codigo,
+            "senha": senha,
+        }
+        return sessao, None
+
+    # MODO LOJA INDIVIDUAL (ADMIN / GERENTE / REPOSITOR)
     loja_obj = buscar_loja_por_codigo(codigo)
     if not loja_obj:
-        return None, None, "Código da loja não encontrado. Verifique com o administrador."
+        return None, "Código da loja não encontrado. Verifique com o administrador."
 
     if not loja_obj.get("ativo", True):
-        return None, None, "Acesso desta loja está suspenso. Regularize sua assinatura."
+        return None, "Acesso desta loja está suspenso. Regularize sua assinatura."
 
     loja_id = loja_obj["id"]
 
-    # 1. Verifica se a senha pertence a um funcionário cadastrado naquela loja específica
     try:
         res_usr = (
             supabase.table("usuarios_loja")
@@ -81,82 +132,318 @@ def autenticar_loja_e_usuario(codigo_loja, senha):
         if res_usr.data:
             usr = res_usr.data[0]
             if not usr.get("ativo", True):
-                return None, None, "Este acesso de funcionário está desativado."
-            perfil = {
-                "id": usr["id"],
-                "nome": usr["nome"],
-                "cargo": usr.get("cargo", "repositor").lower(),
+                return None, "Este acesso de funcionário está desativado."
+            sessao = {
+                "tipo": "loja",
+                "loja": loja_obj,
+                "usuario": {
+                    "id": usr["id"],
+                    "nome": usr["nome"],
+                    "cargo": usr.get("cargo", "repositor").lower(),
+                },
+                "codigo": codigo,
                 "senha": senha,
-                "codigo_loja": codigo,
             }
-            return loja_obj, perfil, None
+            return sessao, None
     except Exception:
         pass
 
-    # 2. Verifica se é a senha mestra daquela loja (entra como Admin / Dono)
     if str(loja_obj.get("senha") or "").strip() == senha:
-        perfil = {
-            "id": None,
-            "nome": f"Admin ({loja_obj['nome_loja']})",
-            "cargo": "admin",
+        sessao = {
+            "tipo": "loja",
+            "loja": loja_obj,
+            "usuario": {
+                "id": None,
+                "nome": f"Admin ({loja_obj['nome_loja']})",
+                "cargo": "admin",
+            },
+            "codigo": codigo,
             "senha": senha,
-            "codigo_loja": codigo,
         }
-        return loja_obj, perfil, None
+        return sessao, None
 
-    return None, None, "Senha incorreta para esta loja. Verifique e tente novamente."
+    return None, "Senha incorreta para esta loja. Verifique e tente novamente."
 
 def verificar_login():
-    if (
-        "loja_atual" in st.session_state
-        and st.session_state["loja_atual"] is not None
-        and "usuario_atual" in st.session_state
-        and st.session_state["usuario_atual"] is not None
-    ):
+    if "sessao_vp" in st.session_state and st.session_state["sessao_vp"] is not None:
         return True
 
-    param_loja = st.query_params.get("l", "")
+    param_modo = st.query_params.get("m", "loja")
+    param_cod = st.query_params.get("l", "")
     param_senha = st.query_params.get("s", "")
-    if param_loja and param_senha:
-        loja_obj, perfil_obj, _ = autenticar_loja_e_usuario(param_loja, param_senha)
-        if loja_obj and perfil_obj:
-            st.session_state["loja_atual"] = loja_obj
-            st.session_state["usuario_atual"] = perfil_obj
+    if param_cod and param_senha:
+        sessao_obj, _ = autenticar_acesso(param_cod, param_senha, modo=param_modo)
+        if sessao_obj:
+            st.session_state["sessao_vp"] = sessao_obj
             return True
 
     col_esq, col_centro, col_dir = st.columns([1, 2, 1])
     with col_centro:
         st.title("📅 ValidadePro")
-        st.subheader("Acesso ao Painel da Loja")
-        with st.form("form_login_loja"):
-            codigo_digitado = st.text_input(
-                "Código da Loja:",
-                placeholder="Ex: 1 ou mercadinho",
-            )
-            senha_digitada = st.text_input(
-                "Senha (Loja ou Funcionário):",
-                type="password",
-            )
+        st.subheader("Acesso ao Sistema")
+        aba_loja, aba_rede = st.tabs(["🏪 Acesso Loja / Equipe", "🏢 Painel Matriz / Rede"])
 
-            if st.form_submit_button("Entrar no Sistema", use_container_width=True, type="primary"):
-                loja_obj, perfil_obj, erro_msg = autenticar_loja_e_usuario(codigo_digitado, senha_digitada)
-                if loja_obj and perfil_obj:
-                    st.session_state["loja_atual"] = loja_obj
-                    st.session_state["usuario_atual"] = perfil_obj
-                    st.query_params["l"] = str(codigo_digitado).strip()
-                    st.query_params["s"] = perfil_obj["senha"]
-                    st.rerun()
-                else:
-                    st.error(erro_msg)
+        with aba_loja:
+            with st.form("form_login_loja"):
+                codigo_digitado = st.text_input("Código da Loja:", placeholder="Ex: 1 ou mercadinho")
+                senha_digitada = st.text_input("Senha (Loja ou Funcionário):", type="password")
+                if st.form_submit_button("Entrar na Loja", use_container_width=True, type="primary"):
+                    sessao_obj, erro_msg = autenticar_acesso(codigo_digitado, senha_digitada, modo="loja")
+                    if sessao_obj:
+                        st.session_state["sessao_vp"] = sessao_obj
+                        st.query_params["m"] = "loja"
+                        st.query_params["l"] = str(codigo_digitado).strip()
+                        st.query_params["s"] = str(senha_digitada).strip()
+                        st.rerun()
+                    else:
+                        st.error(erro_msg)
+
+        with aba_rede:
+            with st.form("form_login_rede"):
+                cod_rede = st.text_input("Código da Rede:", placeholder="Ex: 1 ou central")
+                senha_rede = st.text_input("Senha da Matriz:", type="password")
+                if st.form_submit_button("Entrar no Painel da Rede", use_container_width=True, type="primary"):
+                    sessao_obj, erro_msg = autenticar_acesso(cod_rede, senha_rede, modo="rede")
+                    if sessao_obj:
+                        st.session_state["sessao_vp"] = sessao_obj
+                        st.query_params["m"] = "rede"
+                        st.query_params["l"] = str(cod_rede).strip()
+                        st.query_params["s"] = str(senha_rede).strip()
+                        st.rerun()
+                    else:
+                        st.error(erro_msg)
     return False
 
 if not verificar_login():
     st.stop()
 
-loja = st.session_state["loja_atual"]
-usuario = st.session_state["usuario_atual"]
+sessao_atual = st.session_state["sessao_vp"]
+
+# ==============================================================================
+# VISÃO CONSOLIDADA DA REDE (MATRIZ + FILIAIS)
+# ==============================================================================
+def renderizar_painel_rede(sessao):
+    rede = sessao["rede"]
+    filiais = sessao["filiais"]
+    hoje = date.today()
+
+    col_t, col_s = st.columns([5, 1])
+    col_t.title(f"🏢 {rede['nome_rede']} — Painel Executivo")
+    col_t.caption(f"Visão Consolidada Multi-Loja • {len(filiais)} filial(is) conectada(s)")
+
+    if col_s.button("Sair 🔒", use_container_width=True):
+        st.session_state["sessao_vp"] = None
+        st.query_params.clear()
+        st.rerun()
+
+    ids_filiais = [f["id"] for f in filiais]
+    mapa_nomes_filiais = {f["id"]: f["nome_loja"] for f in filiais}
+
+    res_prods = supabase.table("produtos").select("*").in_("loja_id", ids_filiais).execute()
+    todos_produtos = res_prods.data or []
+
+    try:
+        res_aud = (
+            supabase.table("auditoria_estoque")
+            .select("*")
+            .in_("loja_id", ids_filiais)
+            .order("criado_em", desc=True)
+            .limit(1000)
+            .execute()
+        )
+        todas_auditorias = res_aud.data or []
+    except Exception:
+        todas_auditorias = []
+
+    # Seletor de escopo: Rede inteira ou Filial específica
+    opcoes_escopo = ["🌐 Toda a Rede (Consolidado)"] + [
+        f"🏪 {f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})" for f in filiais
+    ]
+    escopo_selecionado = st.selectbox("Visualizar indicadores de:", opcoes_escopo)
+
+    if escopo_selecionado == "🌐 Toda a Rede (Consolidado)":
+        ids_filtro = set(ids_filiais)
+    else:
+        idx_f = opcoes_escopo.index(escopo_selecionado) - 1
+        ids_filtro = {filiais[idx_f]["id"]}
+
+    prods_filtrados = [p for p in todos_produtos if p["loja_id"] in ids_filtro]
+    aud_filtradas = [a for a in todas_auditorias if a["loja_id"] in ids_filtro]
+
+    # Cálculo consolidado
+    total_lotes = len(prods_filtrados)
+    vencidos = 0
+    urgentes = 0
+    atencao = 0
+    risco_30d = 0.0
+
+    linhas_criticas_rede = []
+    resumo_por_filial = {
+        f["id"]: {
+            "Filial": f["nome_loja"],
+            "Lotes Ativos": 0,
+            "Vencidos": 0,
+            "Urgentes (≤7d)": 0,
+            "Risco ≤30d (R$)": 0.0,
+            "Prejuízo Evitado (R$)": 0.0,
+            "Perda Descarte (R$)": 0.0,
+        }
+        for f in filiais
+    }
+
+    for p in todos_produtos:
+        fid = p["loja_id"]
+        d_val = datetime.strptime(p["validade"], "%Y-%m-%d").date()
+        dias = (d_val - hoje).days
+        custo = float(p.get("preco_custo") or 0)
+        qtd = int(p["quantidade"])
+        val_lote = custo * qtd
+
+        resumo_por_filial[fid]["Lotes Ativos"] += 1
+        if dias < 0:
+            resumo_por_filial[fid]["Vencidos"] += 1
+            resumo_por_filial[fid]["Risco ≤30d (R$)"] += val_lote
+        elif dias <= 7:
+            resumo_por_filial[fid]["Urgentes (≤7d)"] += 1
+            resumo_por_filial[fid]["Risco ≤30d (R$)"] += val_lote
+        elif dias <= 30:
+            resumo_por_filial[fid]["Risco ≤30d (R$)"] += val_lote
+
+        if fid in ids_filtro:
+            if dias < 0:
+                vencidos += 1
+                risco_30d += val_lote
+                st_txt = "🔴 VENCIDO"
+            elif dias <= 7:
+                urgentes += 1
+                risco_30d += val_lote
+                st_txt = "🟠 URGENTE"
+            elif dias <= 30:
+                atencao += 1
+                risco_30d += val_lote
+                st_txt = "🟡 ATENÇÃO"
+            else:
+                st_txt = "🟢 OK"
+
+            if dias <= 30:
+                linhas_criticas_rede.append({
+                    "Filial": mapa_nomes_filiais.get(fid, str(fid)),
+                    "Status": st_txt,
+                    "Produto": p["nome"],
+                    "Lote": p["lote"],
+                    "Qtd": qtd,
+                    "Total Risco (R$)": val_lote,
+                    "Validade": d_val.strftime("%d/%m/%Y"),
+                    "Dias Restantes": dias,
+                })
+
+    for a in todas_auditorias:
+        fid = a["loja_id"]
+        if fid not in resumo_por_filial:
+            continue
+        if a.get("acao") == "BAIXA":
+            motivo = str(a.get("motivo") or "")
+            val = float(a.get("valor_total") or 0)
+            if "Promoção" in motivo:
+                resumo_por_filial[fid]["Prejuízo Evitado (R$)"] += val
+            elif "Perda" in motivo:
+                resumo_por_filial[fid]["Perda Descarte (R$)"] += val
+
+    evitado_escopo = sum(
+        float(a.get("valor_total") or 0)
+        for a in aud_filtradas
+        if a.get("acao") == "BAIXA" and "Promoção" in str(a.get("motivo") or "")
+    )
+    perda_escopo = sum(
+        float(a.get("valor_total") or 0)
+        for a in aud_filtradas
+        if a.get("acao") == "BAIXA" and "Perda" in str(a.get("motivo") or "")
+    )
+
+    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1.metric("📦 Lotes Ativos", total_lotes)
+    k2.metric("🔴 Vencidos", vencidos)
+    k3.metric("🟠 Urgentes (≤7d)", urgentes)
+    k4.metric("🟡 Atenção (≤30d)", atencao)
+    k5.metric("💰 Capital em Risco", f"R$ {risco_30d:,.2f}")
+    k6.metric(
+        "🛡️ Prejuízo Evitado",
+        f"R$ {evitado_escopo:,.2f}",
+        delta=f"-R$ {perda_escopo:,.2f} perda" if perda_escopo > 0 else None,
+        delta_color="inverse",
+    )
+
+    st.divider()
+
+    # Ranking comparativo das filiais
+    st.subheader("📊 Comparativo & Ranking de Eficiência por Filial")
+    lista_ranking = []
+    for fid, info in resumo_por_filial.items():
+        mov_critica = info["Prejuízo Evitado (R$)"] + info["Perda Descarte (R$)"]
+        eficiencia = (info["Prejuízo Evitado (R$)"] / mov_critica * 100.0) if mov_critica > 0 else 100.0
+        info["Eficiência (%)"] = round(eficiencia, 1)
+        lista_ranking.append(info)
+
+    df_rank = pd.DataFrame(lista_ranking).sort_values(by=["Risco ≤30d (R$)", "Vencidos"], ascending=[False, False])
+    st.dataframe(
+        df_rank,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "Risco ≤30d (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            "Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            "Perda Descarte (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            "Eficiência (%)": st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.1f%%"),
+        },
+    )
+
+    # Atalho para entrar operacionalmente em qualquer filial com 1 clique
+    with st.expander("🔑 Acessar Operação de uma Filial Específica"):
+        col_f1, col_f2 = st.columns([3, 1])
+        mapa_filiais_obj = {f"{f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})": f for f in filiais}
+        filial_escolhida_label = col_f1.selectbox("Escolha a filial para abrir o painel operacional:", list(mapa_filiais_obj.keys()))
+        if col_f2.button("Abrir Filial ➡️", use_container_width=True, type="primary"):
+            f_obj = mapa_filiais_obj[filial_escolhida_label]
+            st.session_state["sessao_vp"] = {
+                "tipo": "loja",
+                "loja": f_obj,
+                "usuario": {
+                    "id": None,
+                    "nome": f"Diretoria ({rede['nome_rede']})",
+                    "cargo": "admin",
+                },
+                "codigo": str(f_obj.get("codigo_loja") or f_obj["id"]),
+                "senha": f_obj["senha"],
+                "retorno_rede": sessao,
+            }
+            st.rerun()
+
+    st.divider()
+
+    # Radar consolidado de itens críticos (<= 30 dias) em todas as filiais
+    st.subheader("🚨 Radar Crítico da Rede (Vencidos e ≤ 30 dias)")
+    if linhas_criticas_rede:
+        df_crit_rede = pd.DataFrame(linhas_criticas_rede).sort_values(by="Dias Restantes")
+        st.dataframe(
+            df_crit_rede,
+            use_container_width=True,
+            hide_index=True,
+            column_config={"Total Risco (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+        )
+    else:
+        st.success("Nenhum produto vencido ou crítico (≤ 30 dias) nas filiais selecionadas!")
+
+if sessao_atual["tipo"] == "rede":
+    renderizar_painel_rede(sessao_atual)
+    st.stop()
+
+# ==============================================================================
+# PAINEL OPERACIONAL DA LOJA (ADMIN / GERENTE / REPOSITOR)
+# ==============================================================================
+loja = sessao_atual["loja"]
+usuario = sessao_atual["usuario"]
 LOJA_ID = loja["id"]
-CARGO = usuario["cargo"]  # 'admin', 'gerente' ou 'repositor'
+CARGO = usuario["cargo"]
 
 PODE_VER_CUSTOS = CARGO in ("admin", "gerente")
 PODE_IMPORTAR_LOTE = CARGO in ("admin", "gerente")
@@ -720,13 +1007,21 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
 
 # --- 6. CABEÇALHO DA LOJA ---
 codigo_exibicao = loja.get("codigo_loja") or LOJA_ID
-col_tit, col_sair = st.columns([5, 1])
+tem_retorno_rede = "retorno_rede" in sessao_atual and sessao_atual["retorno_rede"] is not None
+
+if tem_retorno_rede:
+    col_tit, col_voltar, col_sair = st.columns([4.5, 1.3, 1])
+    if col_voltar.button("🏢 Voltar p/ Rede", use_container_width=True):
+        st.session_state["sessao_vp"] = sessao_atual["retorno_rede"]
+        st.rerun()
+else:
+    col_tit, col_sair = st.columns([5, 1])
+
 col_tit.title(f"📅 {loja['nome_loja']}")
 col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario['nome']}** ({LABELS_CARGO.get(CARGO, CARGO)})")
 
 if col_sair.button("Sair 🔒", use_container_width=True):
-    st.session_state["loja_atual"] = None
-    st.session_state["usuario_atual"] = None
+    st.session_state["sessao_vp"] = None
     st.query_params.clear()
     st.rerun()
 
@@ -1012,7 +1307,6 @@ if dados_processados:
         }
     )
 
-    # Gerador rápido de etiqueta de gôndola para itens críticos
     itens_promocao = df[df["Desconto_Pct"] > 0]
     if not itens_promocao.empty:
         with st.expander("🏷️ Gerar Etiqueta de Promoção para Gôndola", expanded=False):
@@ -1048,7 +1342,6 @@ if dados_processados:
     abas_rodape = st.tabs(nomes_abas)
     idx_aba = 0
 
-    # ABA: DAR BAIXA COM MOTIVO (TODOS OS PERFIS)
     with abas_rodape[idx_aba]:
         idx_aba += 1
         item_escolhido_baixa = st.selectbox("Selecione o lote para dar baixa:", list(opcoes_itens.keys()), key="sel_baixa")
@@ -1079,7 +1372,6 @@ if dados_processados:
                 st.success(f"Baixa de {qtd_baixa} un. registrada ({motivo_baixa})!")
                 st.rerun()
 
-    # ABA: EDITAR PRODUTO SALVO (ADMIN E GERENTE)
     if PODE_EDITAR:
         with abas_rodape[idx_aba]:
             idx_aba += 1
@@ -1111,7 +1403,6 @@ if dados_processados:
                     else:
                         st.error("O nome do produto não pode ficar em branco.")
 
-    # ABA: HISTÓRICO & AUDITORIA (ADMIN E GERENTE)
     if PODE_VER_CUSTOS:
         with abas_rodape[idx_aba]:
             idx_aba += 1
@@ -1137,7 +1428,6 @@ if dados_processados:
             else:
                 st.info("Ainda não há movimentações registradas na auditoria desta loja.")
 
-    # ABA: EQUIPE & PERMISSÕES (SOMENTE ADMIN / DONO)
     if PODE_GERENCIAR_EQUIPE:
         with abas_rodape[idx_aba]:
             st.caption(f"Para acessar esta loja, a equipe deve informar o **Código da Loja (`{codigo_exibicao}`)** e a **senha individual** cadastrada abaixo.")
