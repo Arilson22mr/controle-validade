@@ -71,7 +71,74 @@ if not verificar_login():
 loja = st.session_state["loja_atual"]
 LOJA_ID = loja["id"]
 
-# --- 2. FUNÇÕES DO BANCO DE DADOS (ISOLADAS POR LOJA) ---
+# --- 2. SUGESTÃO AUTOMÁTICA DE DESCONTO E ETIQUETA ---
+def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrado=None):
+    custo = max(0.0, float(custo_unit or 0.0))
+
+    if preco_venda_cadastrado is not None and float(preco_venda_cadastrado) > 0:
+        preco_base = float(preco_venda_cadastrado)
+        origem_preco = "cadastrado"
+    elif custo > 0:
+        preco_base = round(custo * 1.35, 2)
+        origem_preco = "estimado"
+    else:
+        preco_base = 0.0
+        origem_preco = "sem_preco"
+
+    if dias_restantes < 0:
+        return {
+            "resumo": "⛔ Retirar da gôndola (vencido)",
+            "etiqueta": "",
+            "desconto_pct": 0,
+            "preco_de": preco_base,
+            "preco_por": preco_base,
+        }
+
+    if dias_restantes > 30:
+        return {
+            "resumo": "— Manter preço normal",
+            "etiqueta": "",
+            "desconto_pct": 0,
+            "preco_de": preco_base,
+            "preco_por": preco_base,
+        }
+
+    if dias_restantes <= 7:
+        pct_sugerido = 40
+    elif dias_restantes <= 15:
+        pct_sugerido = 25
+    else:
+        pct_sugerido = 15
+
+    if preco_base <= 0:
+        return {
+            "resumo": f"🏷️ Sugerir {pct_sugerido}% OFF (informe preço/custo)",
+            "etiqueta": f"PROMOÇÃO VALIDADE — {pct_sugerido}% OFF",
+            "desconto_pct": pct_sugerido,
+            "preco_de": 0.0,
+            "preco_por": 0.0,
+        }
+
+    preco_promo = round(preco_base * (1 - pct_sugerido / 100.0), 2)
+    limitado_pelo_custo = False
+
+    if custo > 0 and preco_promo < custo:
+        preco_promo = round(custo, 2)
+        limitado_pelo_custo = True
+
+    pct_real = int(round(((preco_base - preco_promo) / preco_base) * 100)) if preco_base > 0 else 0
+    trava_txt = " [piso custo]" if limitado_pelo_custo else ""
+    resumo = f"🏷️ {pct_real}% OFF → R$ {preco_promo:,.2f}{trava_txt}"
+
+    return {
+        "resumo": resumo,
+        "etiqueta": resumo,
+        "desconto_pct": pct_real,
+        "preco_de": preco_base,
+        "preco_por": preco_promo,
+    }
+
+# --- 3. FUNÇÕES DO BANCO DE DADOS (ISOLADAS POR LOJA) ---
 def listar_produtos():
     res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
     return res.data
@@ -79,22 +146,24 @@ def listar_produtos():
 def buscar_produto_por_ean(ean):
     ean = str(ean).strip()
     if not ean:
-        return {"nome": "", "preco_custo": 0.0}
+        return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0}
 
     # 1. Histórico da própria loja
     try:
         res_loja = (
             supabase.table("produtos")
-            .select("nome, preco_custo")
+            .select("*")
             .eq("loja_id", LOJA_ID)
             .eq("ean", ean)
             .limit(1)
             .execute()
         )
         if res_loja.data:
+            row_loja = res_loja.data[0]
             return {
-                "nome": res_loja.data[0].get("nome", ""),
-                "preco_custo": float(res_loja.data[0].get("preco_custo") or 0.0),
+                "nome": row_loja.get("nome", ""),
+                "preco_custo": float(row_loja.get("preco_custo") or 0.0),
+                "preco_venda": float(row_loja.get("preco_venda") or 0.0),
             }
     except Exception:
         pass
@@ -109,7 +178,7 @@ def buscar_produto_por_ean(ean):
             .execute()
         )
         if res_cat.data:
-            return {"nome": res_cat.data[0]["nome_produto"], "preco_custo": 0.0}
+            return {"nome": res_cat.data[0]["nome_produto"], "preco_custo": 0.0, "preco_venda": 0.0}
     except Exception:
         pass
 
@@ -135,13 +204,13 @@ def buscar_produto_por_ean(ean):
                         "ean": ean,
                         "nome_produto": nome_completo,
                     }).execute()
-                    return {"nome": nome_completo, "preco_custo": 0.0}
+                    return {"nome": nome_completo, "preco_custo": 0.0, "preco_venda": 0.0}
     except Exception:
         pass
 
-    return {"nome": "", "preco_custo": 0.0}
+    return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0}
 
-def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean=""):
+def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
     ean_limpo = str(ean).strip() if ean else ""
     dados_insert = {
         "loja_id": LOJA_ID,
@@ -153,11 +222,14 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean=""):
     }
     if ean_limpo:
         dados_insert["ean"] = ean_limpo
+    if preco_venda is not None and float(preco_venda) > 0:
+        dados_insert["preco_venda"] = float(preco_venda)
 
     try:
         supabase.table("produtos").insert(dados_insert).execute()
     except Exception:
         dados_insert.pop("ean", None)
+        dados_insert.pop("preco_venda", None)
         supabase.table("produtos").insert(dados_insert).execute()
 
     if ean_limpo:
@@ -186,6 +258,8 @@ def adicionar_produtos_em_lote(lista_registros):
         lote = str(reg.get("Lote") or "-").strip() or "-"
         qtd = max(1, int(float(reg.get("Qtd") or 1)))
         custo = max(0.0, float(reg.get("Custo Unit. (R$)") or 0.0))
+        venda_raw = reg.get("Preço Venda (R$)")
+        venda = float(venda_raw) if venda_raw is not None and str(venda_raw).strip() != "" else 0.0
 
         val_raw = reg.get("Validade")
         if isinstance(val_raw, datetime):
@@ -206,6 +280,8 @@ def adicionar_produtos_em_lote(lista_registros):
         if ean_limpo:
             item_db["ean"] = ean_limpo
             catalogo_upsert[ean_limpo] = nome
+        if venda > 0:
+            item_db["preco_venda"] = venda
 
         registros_banco.append(item_db)
 
@@ -217,6 +293,7 @@ def adicionar_produtos_em_lote(lista_registros):
     except Exception:
         for item in registros_banco:
             item.pop("ean", None)
+            item.pop("preco_venda", None)
         supabase.table("produtos").insert(registros_banco).execute()
 
     if catalogo_upsert:
@@ -234,7 +311,6 @@ def ler_xml_nfe(arquivo_bytes):
     itens = []
     validade_padrao = date.today() + timedelta(days=30)
 
-    # Ignora namespaces XML usando local-name via endswith
     for det in root.iter():
         if det.tag.endswith("det"):
             prod = None
@@ -290,6 +366,7 @@ def ler_xml_nfe(arquivo_bytes):
                     "Lote": lote,
                     "Qtd": qtd,
                     "Custo Unit. (R$)": custo,
+                    "Preço Venda (R$)": 0.0,
                     "Validade": validade,
                 })
 
@@ -320,6 +397,7 @@ def ler_planilha_importacao(arquivo):
     col_lote = achar_col(["lote"])
     col_qtd = achar_col(["qtd", "quant"])
     col_custo = achar_col(["custo", "valor", "preco", "preço"])
+    col_venda = achar_col(["venda"])
     col_val = achar_col(["validade", "vencimento", "data"])
 
     if not col_nome:
@@ -350,6 +428,12 @@ def ler_planilha_importacao(arquivo):
         except Exception:
             custo = 0.0
 
+        try:
+            venda_str = str(row[col_venda]).replace("R$", "").replace(",", ".").strip()
+            venda = round(float(venda_str), 2) if col_venda and pd.notna(row[col_venda]) else 0.0
+        except Exception:
+            venda = 0.0
+
         validade = validade_padrao
         if col_val and pd.notna(row[col_val]):
             try:
@@ -364,24 +448,33 @@ def ler_planilha_importacao(arquivo):
             "Lote": lote or "-",
             "Qtd": qtd,
             "Custo Unit. (R$)": custo,
+            "Preço Venda (R$)": venda,
             "Validade": validade,
         })
 
     return pd.DataFrame(linhas)
 
-def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade):
-    supabase.table("produtos").update({
+def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None):
+    dados_update = {
         "nome": nome.strip(),
         "lote": lote.strip() if lote else "-",
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
         "validade": validade.strftime("%Y-%m-%d")
-    }).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+    }
+    if preco_venda is not None and float(preco_venda) > 0:
+        dados_update["preco_venda"] = float(preco_venda)
+
+    try:
+        supabase.table("produtos").update(dados_update).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+    except Exception:
+        dados_update.pop("preco_venda", None)
+        supabase.table("produtos").update(dados_update).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
 
 def remover_produto(prod_id):
     supabase.table("produtos").delete().eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
 
-# --- 3. FUNÇÃO DE ALERTA TELEGRAM (FILTRA <= 30 DIAS) ---
+# --- 4. FUNÇÃO DE ALERTA TELEGRAM (FILTRA <= 30 DIAS + SUGESTÃO DE DESCONTO) ---
 def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     if not chat_id:
         return False, "Esta loja ainda não possui um Chat ID do Telegram configurado."
@@ -396,6 +489,7 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
 
         if dias <= 30:
             custo_unit = float(item.get("preco_custo") or 0)
+            venda_unit = item.get("preco_venda")
             subtotal = custo_unit * int(item["quantidade"])
             valor_total_risco += subtotal
 
@@ -408,10 +502,13 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
             else:
                 tag = f"🟡 ATENÇÃO ({dias}d)"
 
+            sug = calcular_sugestao_promocao(dias, custo_unit, venda_unit)
             valor_txt = f" | Risco: R$ {subtotal:,.2f}" if subtotal > 0 else ""
+            acao_txt = f"\n   ↳ _{sug['resumo']}_" if sug["resumo"] else ""
+
             criticos.append((
                 dias,
-                f"{tag} | *{item['nome']}* (Lote: {item['lote']} | Qtd: {item['quantidade']}{valor_txt}) - Val: {data_val.strftime('%d/%m/%Y')}"
+                f"{tag} | *{item['nome']}* (Lote: {item['lote']} | Qtd: {item['quantidade']}{valor_txt}) - Val: {data_val.strftime('%d/%m/%Y')}{acao_txt}"
             ))
 
     if not criticos:
@@ -437,7 +534,7 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
         return True, f"Resumo com {len(criticos)} item(ns) enviado para o Telegram!"
     return False, f"Erro no Telegram: {resposta.text}"
 
-# --- 4. CABEÇALHO DA LOJA ---
+# --- 5. CABEÇALHO DA LOJA ---
 col_tit, col_sair = st.columns([5, 1])
 col_tit.title(f"📅 {loja['nome_loja']}")
 col_tit.caption("Controle Inteligente de Validade e Prevenção de Perdas")
@@ -447,7 +544,7 @@ if col_sair.button("Sair 🔒", use_container_width=True):
     st.query_params.clear()
     st.rerun()
 
-# --- 5. PROCESSAMENTO DOS DADOS ---
+# --- 6. PROCESSAMENTO DOS DADOS ---
 produtos_salvos = listar_produtos()
 hoje = date.today()
 dados_processados = []
@@ -461,6 +558,7 @@ for item in produtos_salvos:
     data_val = datetime.strptime(item["validade"], "%Y-%m-%d").date()
     dias_restantes = (data_val - hoje).days
     custo_unit = float(item.get("preco_custo") or 0)
+    venda_unit = float(item.get("preco_venda") or 0)
     valor_lote = custo_unit * int(item["quantidade"])
 
     if dias_restantes < 0:
@@ -478,6 +576,8 @@ for item in produtos_salvos:
     else:
         status = "🟢 OK"
 
+    sug = calcular_sugestao_promocao(dias_restantes, custo_unit, venda_unit if venda_unit > 0 else None)
+
     dados_processados.append({
         "ID": item["id"],
         "Status": status,
@@ -485,13 +585,18 @@ for item in produtos_salvos:
         "Lote": item["lote"],
         "Qtd": int(item["quantidade"]),
         "Custo Unit. (R$)": custo_unit,
+        "Preço Venda (R$)": venda_unit,
         "Total Lote (R$)": valor_lote,
         "Validade": data_val.strftime("%d/%m/%Y"),
         "Validade_ISO": data_val,
-        "Dias Restantes": dias_restantes
+        "Dias Restantes": dias_restantes,
+        "Ação / Etiqueta": sug["resumo"],
+        "Preco_De": sug["preco_de"],
+        "Preco_Por": sug["preco_por"],
+        "Desconto_Pct": sug["desconto_pct"],
     })
 
-# --- 6. PAINEL DE INDICADORES (KPIs) NO TOPO ---
+# --- 7. PAINEL DE INDICADORES (KPIs) NO TOPO ---
 k1, k2, k3, k4, k5 = st.columns(5)
 k1.metric("📦 Total de Lotes", len(dados_processados))
 k2.metric("🔴 Vencidos", qtd_vencidos)
@@ -501,16 +606,16 @@ k5.metric("💰 Risco (≤ 30d)", f"R$ {risco_financeiro_30d:,.2f}")
 
 st.divider()
 
-# --- 7. CADASTRO DE NOVO LOTE (CÂMERA + MANUAL + IMPORTAÇÃO XML/PLANILHA) ---
+# --- 8. CADASTRO DE NOVO LOTE (CÂMERA + MANUAL + IMPORTAÇÃO XML/PLANILHA) ---
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("cad_ean", "")
 st.session_state.setdefault("cad_nome", "")
 st.session_state.setdefault("cad_custo", 0.0)
+st.session_state.setdefault("cad_venda", 0.0)
 
 with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
     aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Código de Barras", "📥 Importar Nota Fiscal (XML) ou Planilha"])
 
-    # --- ABA 1: CADASTRO UNITÁRIO + CÂMERA ---
     with aba_unit:
         if CAMERA_DISPONIVEL:
             label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
@@ -534,6 +639,8 @@ with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expa
                                 st.session_state["cad_nome"] = info["nome"]
                                 if info["preco_custo"] > 0:
                                     st.session_state["cad_custo"] = info["preco_custo"]
+                                if info["preco_venda"] > 0:
+                                    st.session_state["cad_venda"] = info["preco_venda"]
                                 st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
                             else:
                                 st.session_state["cad_nome"] = ""
@@ -543,26 +650,27 @@ with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expa
                         st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
 
         with st.form("form_cadastro", clear_on_submit=False):
-            c0, c1, c2, c3, c4, c5 = st.columns([2, 3, 1.5, 1, 1.5, 2])
-            ean = c0.text_input("Código EAN (opcional)", key="cad_ean")
+            c0, c1, c2, c3, c4, c5, c6 = st.columns([1.8, 2.8, 1.4, 1, 1.3, 1.3, 1.8])
+            ean = c0.text_input("EAN (opcional)", key="cad_ean")
             nome = c1.text_input("Nome do Produto *", key="cad_nome")
             lote = c2.text_input("Lote (opcional)")
             qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
-            preco_custo = c4.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
-            validade = c5.date_input("Validade *", value=date.today())
+            preco_custo = c4.number_input("Custo (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
+            preco_venda = c5.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
+            validade = c6.date_input("Validade *", value=date.today())
 
             if st.form_submit_button("💾 Salvar Produto", type="primary"):
                 if nome.strip():
-                    adicionar_produto(nome, lote, qtd, preco_custo, validade, ean)
+                    adicionar_produto(nome, lote, qtd, preco_custo, validade, ean, preco_venda if preco_venda > 0 else None)
                     st.session_state["cad_ean"] = ""
                     st.session_state["cad_nome"] = ""
                     st.session_state["cad_custo"] = 0.0
+                    st.session_state["cad_venda"] = 0.0
                     st.success(f"'{nome}' cadastrado com sucesso!")
                     st.rerun()
                 else:
                     st.error("Preencha o nome do produto.")
 
-    # --- ABA 2: IMPORTAÇÃO EM MASSA (XML NF-e / CSV / EXCEL) ---
     with aba_lote:
         st.caption("Envie o arquivo **XML da Nota Fiscal (NF-e)** do fornecedor ou uma planilha (**CSV / Excel**). Depois, preencha apenas as datas de validade na tabela e salve tudo de uma vez.")
         arquivo_import = st.file_uploader(
@@ -581,7 +689,7 @@ with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expa
                 if df_importado.empty:
                     st.warning("Não encontrei itens válidos neste arquivo. Verifique se é um XML de NF-e válido ou uma planilha com coluna 'Produto'.")
                 else:
-                    st.info(f"**{len(df_importado)} produto(s)** encontrados! Desmarque itens que não têm validade (ex: sacolas) e ajuste a coluna **Validade**:")
+                    st.info(f"**{len(df_importado)} produto(s)** encontrados! Desmarque itens que não têm validade e ajuste a coluna **Validade**:")
 
                     df_editado = st.data_editor(
                         df_importado,
@@ -595,6 +703,7 @@ with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expa
                             "Lote": st.column_config.TextColumn("Lote"),
                             "Qtd": st.column_config.NumberColumn("Qtd", min_value=1, step=1),
                             "Custo Unit. (R$)": st.column_config.NumberColumn("Custo Unit. (R$)", min_value=0.0, format="R$ %.2f"),
+                            "Preço Venda (R$)": st.column_config.NumberColumn("Preço Venda (R$)", min_value=0.0, format="R$ %.2f"),
                             "Validade": st.column_config.DateColumn("Validade *", format="DD/MM/YYYY", required=True),
                         },
                         key="editor_importacao_nfe"
@@ -611,11 +720,10 @@ with st.expander("➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)", expa
             except Exception as erro_xml:
                 st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-# --- 8. TABELA, BUSCA, FILTROS E EXPORTAÇÃO ---
+# --- 9. TABELA, BUSCA, FILTROS, ETIQUETA E EXPORTAÇÃO ---
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
-    # Barra de ações superiores (Telegram + Exportar CSV)
     col_acao1, col_acao2 = st.columns([3, 1])
     with col_acao1:
         if st.button("📲 Enviar Alerta Crítico (≤ 30 dias) no Telegram", use_container_width=True):
@@ -627,7 +735,7 @@ if dados_processados:
                 st.warning(msg)
 
     with col_acao2:
-        df_export = df.drop(columns=["Validade_ISO"])
+        df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct"])
         csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
         st.download_button(
             label="📥 Baixar Planilha (Excel/CSV)",
@@ -637,7 +745,6 @@ if dados_processados:
             use_container_width=True
         )
 
-    # Busca rápida e filtro por status
     col_busca, col_filtro = st.columns([3, 2])
     termo_busca = col_busca.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
     filtro_status = col_filtro.selectbox(
@@ -658,8 +765,10 @@ if dados_processados:
     elif filtro_status != "Todos":
         df_filtrado = df_filtrado[df_filtrado["Status"] == filtro_status]
 
-    # Exibição da tabela formatada
-    colunas_visiveis = ["Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)", "Total Lote (R$)", "Validade", "Dias Restantes"]
+    colunas_visiveis = [
+        "Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)",
+        "Total Lote (R$)", "Validade", "Dias Restantes", "Ação / Etiqueta"
+    ]
     st.dataframe(
         df_filtrado[colunas_visiveis],
         use_container_width=True,
@@ -670,9 +779,26 @@ if dados_processados:
         }
     )
 
+    # Gerador rápido de etiqueta de gôndola para itens críticos
+    itens_promocao = df[df["Desconto_Pct"] > 0]
+    if not itens_promocao.empty:
+        with st.expander("🏷️ Gerar Etiqueta de Promoção para Gôndola", expanded=False):
+            mapa_etiquetas = {
+                f"{r['Produto']} (Val: {r['Validade']} | {r['Dias Restantes']}d)": r
+                for _, r in itens_promocao.iterrows()
+            }
+            item_etq = st.selectbox("Escolha o produto em alerta:", list(mapa_etiquetas.keys()), key="sel_etiqueta")
+            r_etq = mapa_etiquetas[item_etq]
+            st.code(
+                f"PROMOÇÃO VALIDADE — {r_etq['Produto']}\n"
+                f"De R$ {r_etq['Preco_De']:,.2f} por R$ {r_etq['Preco_Por']:,.2f} ({r_etq['Desconto_Pct']}% OFF)\n"
+                f"Válido até {r_etq['Validade']} | Lote: {r_etq['Lote']}",
+                language="text"
+            )
+
     st.divider()
 
-    # --- 9. EDITAR OU EXCLUIR PRODUTO SALVO ---
+    # --- 10. EDITAR OU EXCLUIR PRODUTO SALVO ---
     tab_editar, tab_excluir = st.tabs(["✏️ Editar Produto Salvo", "🗑️ Dar Baixa / Excluir Lote"])
 
     opcoes_itens = {
@@ -685,16 +811,25 @@ if dados_processados:
         dados_item = opcoes_itens[item_escolhido_edit]
 
         with st.form("form_edicao"):
-            e1, e2, e3, e4, e5 = st.columns([3, 2, 1, 1.5, 2])
+            e1, e2, e3, e4, e5, e6 = st.columns([2.8, 1.8, 1, 1.3, 1.3, 1.8])
             novo_nome = e1.text_input("Nome do Produto", value=dados_item["Produto"])
             novo_lote = e2.text_input("Lote", value=dados_item["Lote"])
-            nova_qtd = e3.number_input("Quantidade", min_value=1, value=int(dados_item["Qtd"]), step=1)
-            novo_custo = e4.number_input("Custo Unit. (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
-            nova_validade = e5.date_input("Data de Validade", value=dados_item["Validade_ISO"])
+            nova_qtd = e3.number_input("Qtd", min_value=1, value=int(dados_item["Qtd"]), step=1)
+            novo_custo = e4.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
+            nova_venda = e5.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
+            nova_validade = e6.date_input("Validade", value=dados_item["Validade_ISO"])
 
             if st.form_submit_button("✅ Salvar Alterações", type="primary"):
                 if novo_nome.strip():
-                    atualizar_produto(int(dados_item["ID"]), novo_nome, novo_lote, nova_qtd, novo_custo, nova_validade)
+                    atualizar_produto(
+                        int(dados_item["ID"]),
+                        novo_nome,
+                        novo_lote,
+                        nova_qtd,
+                        novo_custo,
+                        nova_validade,
+                        nova_venda if nova_venda > 0 else None,
+                    )
                     st.success("Produto atualizado com sucesso!")
                     st.rerun()
                 else:
