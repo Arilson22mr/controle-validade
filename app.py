@@ -1450,6 +1450,12 @@ if dados_processados:
                                 "cargo": cargo_usr,
                                 "ativo": True,
                             }).execute()
+                            registrar_auditoria(
+                                acao="EQUIPE",
+                                produto_nome=f"Usuário: {nome_usr.strip()}",
+                                motivo="Novo acesso criado",
+                                detalhes=f"Perfil: {cargo_usr}",
+                            )
                             st.success(f"Acesso criado para {nome_usr} ({cargo_usr})!")
                             st.rerun()
                         except Exception:
@@ -1458,10 +1464,49 @@ if dados_processados:
                         st.warning("Preencha nome e senha do funcionário.")
 
             try:
-                equipe = supabase.table("usuarios_loja").select("id, nome, cargo, senha, ativo").eq("loja_id", LOJA_ID).execute().data
+                equipe = (
+                    supabase.table("usuarios_loja")
+                    .select("id, nome, cargo, senha, ativo")
+                    .eq("loja_id", LOJA_ID)
+                    .order("id")
+                    .execute()
+                    .data
+                )
                 if equipe:
-                    st.dataframe(pd.DataFrame(equipe), use_container_width=True, hide_index=True)
-            except Exception:
-                pass
+                    st.markdown("**Funcionários cadastrados nesta loja:**")
+                    for emp in equipe:
+                        emp_id = emp["id"]
+                        ativo_atual = bool(emp.get("ativo", True))
+                        c_info, c_status, c_toggle, c_del = st.columns([3, 1.4, 1.4, 1.2])
+                        c_info.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `{emp['senha']}`")
+                        c_status.write("🟢 Ativo" if ativo_atual else "🔴 Desativado")
+
+                        label_toggle = "⏸️ Desativar" if ativo_atual else "▶️ Reativar"
+                        if c_toggle.button(label_toggle, key=f"toggle_usr_{emp_id}", use_container_width=True):
+                            novo_status = not ativo_atual
+                            supabase.table("usuarios_loja").update({"ativo": novo_status}).eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
+                            registrar_auditoria(
+                                acao="EQUIPE",
+                                produto_nome=f"Usuário: {emp['nome']}",
+                                motivo="Acesso reativado" if novo_status else "Acesso desativado",
+                                detalhes=f"Perfil: {emp['cargo']}",
+                            )
+                            st.toast(f"Acesso de {emp['nome']} {'reativado' if novo_status else 'desativado'}!", icon="✅")
+                            st.rerun()
+
+                        if c_del.button("🗑️ Excluir", key=f"del_usr_{emp_id}", use_container_width=True):
+                            supabase.table("usuarios_loja").delete().eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
+                            registrar_auditoria(
+                                acao="EQUIPE",
+                                produto_nome=f"Usuário: {emp['nome']}",
+                                motivo="Funcionário removido",
+                                detalhes=f"Perfil: {emp['cargo']}",
+                            )
+                            st.toast(f"{emp['nome']} removido da equipe!", icon="🗑️")
+                            st.rerun()
+                else:
+                    st.info("Nenhum funcionário cadastrado além do acesso principal da loja.")
+            except Exception as err_eq:
+                st.error(f"Erro ao carregar equipe: {err_eq}")
 else:
     st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto' acima para começar.")
