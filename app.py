@@ -1042,12 +1042,16 @@ def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
     qtd_baixa = min(max(1, int(qtd_baixa)), qtd_atual)
     custo_unit = float(dados_item["Custo Unit. (R$)"])
     valor_movimentado = round(custo_unit * qtd_baixa, 2)
+    ean_item = str(dados_item.get("EAN") or "").strip()
 
     if qtd_baixa >= qtd_atual:
         supabase.table("produtos").delete().eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
     else:
         nova_qtd = qtd_atual - qtd_baixa
         supabase.table("produtos").update({"quantidade": nova_qtd}).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+
+    prefixo_ean = f"EAN: {ean_item} | " if ean_item else ""
+    detalhes_finais = f"{prefixo_ean}" + (observacao.strip() or f"Restante no lote: {max(0, qtd_atual - qtd_baixa)}")
 
     registrar_auditoria(
         acao="BAIXA",
@@ -1056,7 +1060,7 @@ def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
         quantidade=qtd_baixa,
         valor_total=valor_movimentado,
         motivo=motivo_baixa,
-        detalhes=observacao.strip() or f"Restante no lote: {max(0, qtd_atual - qtd_baixa)}",
+        detalhes=detalhes_finais,
     )
 
 # --- 5. FUNÇÃO DE ALERTA TELEGRAM (FILTRA <= 30 DIAS + SUGESTÃO DE DESCONTO) ---
@@ -1260,6 +1264,18 @@ def formatar_data_curta_br(valor_data):
     except Exception:
         return "—"
 
+def log_corresponde_ao_produto(log, nome_prod, ean_prod):
+    prod_log = str(log.get("produto_nome") or "").strip().lower()
+    det_log = str(log.get("detalhes") or "").lower()
+    nome_alvo = str(nome_prod or "").strip().lower()
+    ean_alvo = str(ean_prod or "").strip().lower()
+
+    if nome_alvo and (prod_log == nome_alvo or nome_alvo in det_log):
+        return True
+    if ean_alvo and ean_alvo in det_log:
+        return True
+    return False
+
 with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última Entrada)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
     col_q1, col_q2, col_q3 = st.columns([2.6, 1.3, 1.1])
     with col_q1:
@@ -1337,11 +1353,8 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
             ultima_entrada_str = "—"
             ultima_saida_str = "—"
             for log in logs_auditoria_todos:
-                prod_log = str(log.get("produto_nome") or "").strip().lower()
                 acao_log = str(log.get("acao") or "")
-                det_log = str(log.get("detalhes") or "").lower()
-                bate_nome = (prod_log == nome_prod_q.lower()) or (nome_prod_q.lower() in det_log)
-                if not bate_nome:
+                if not log_corresponde_ao_produto(log, nome_prod_q, ean_prod_q):
                     continue
                 if ultima_entrada_str == "—" and acao_log in ("CADASTRO", "IMPORTACAO_LOTE"):
                     ultima_entrada_str = formatar_data_curta_br(log.get("criado_em"))
