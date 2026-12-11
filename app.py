@@ -25,13 +25,13 @@ def iniciar_conexao():
 supabase = iniciar_conexao()
 
 # --- COMPONENTE DE LEITOR AO VIVO (CÂMERA TRASEIRA CONTÍNUA NO NAVEGADOR) ---
-def renderizar_leitor_ao_vivo():
-    html_scanner = """
+def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad"):
+    html_scanner = f"""
     <div style="font-family: sans-serif; text-align: center; background: #111827; padding: 12px; border-radius: 10px; border: 1px solid #374151;">
-        <div id="status-scan" style="color: #FBBF24; font-size: 14px; font-weight: 600; margin-bottom: 8px;">
+        <div id="status-scan-{widget_id}" style="color: #FBBF24; font-size: 14px; font-weight: 600; margin-bottom: 8px;">
             📷 Iniciando câmera traseira... Aponte para o código de barras
         </div>
-        <div id="reader" style="width: 100%; max-width: 440px; margin: 0 auto; border-radius: 8px; overflow: hidden;"></div>
+        <div id="{widget_id}" style="width: 100%; max-width: 440px; margin: 0 auto; border-radius: 8px; overflow: hidden;"></div>
         <div style="color: #9CA3AF; font-size: 12px; margin-top: 8px;">
             Mantenha a 12–18 cm de distância. A leitura ocorre automaticamente.
         </div>
@@ -39,11 +39,12 @@ def renderizar_leitor_ao_vivo():
 
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script>
-        const statusEl = document.getElementById("status-scan");
+        const statusEl = document.getElementById("status-scan-{widget_id}");
+        const filtroPlaceholder = "{alvo_placeholder}".toLowerCase();
         let jaLeu = false;
 
-        function tocarBip() {
-            try {
+        function tocarBip() {{
+            try {{
                 const ctx = new (window.AudioContext || window.webkitAudioContext)();
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
@@ -54,37 +55,38 @@ def renderizar_leitor_ao_vivo():
                 gain.connect(ctx.destination);
                 osc.start();
                 osc.stop(ctx.currentTime + 0.12);
-            } catch (e) {}
-        }
+            }} catch (e) {{}}
+        }}
 
-        function enviarEanParaStreamlit(codigo) {
-            const docPai = window.parent.document;
-            const inputs = docPai.querySelectorAll('input[type="text"]');
-            let campoAlvo = null;
+        function enviarEanParaStreamlit(codigo) {{
+            try {{
+                const docPai = window.parent.document;
+                const inputs = docPai.querySelectorAll('input[type="text"]');
+                let campoAlvo = null;
 
-            for (const inp of inputs) {
-                const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
-                const aria = (inp.getAttribute("aria-label") || "").toLowerCase();
-                if (ph.includes("bipe aqui") || aria.includes("código de barras") || aria.includes("ean")) {
-                    campoAlvo = inp;
-                    break;
-                }
-            }
+                for (const inp of inputs) {{
+                    const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+                    if (ph.includes(filtroPlaceholder)) {{
+                        campoAlvo = inp;
+                        break;
+                    }}
+                }}
 
-            if (campoAlvo) {
-                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-                setter.call(campoAlvo, codigo);
-                campoAlvo.dispatchEvent(new Event("input", { bubbles: true }));
-                campoAlvo.dispatchEvent(new Event("change", { bubbles: true }));
-                campoAlvo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
-                campoAlvo.blur();
-            }
-        }
+                if (campoAlvo) {{
+                    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                    setter.call(campoAlvo, codigo);
+                    campoAlvo.dispatchEvent(new Event("input", {{ bubbles: true }}));
+                    campoAlvo.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                    campoAlvo.dispatchEvent(new KeyboardEvent("keydown", {{ key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }}));
+                    campoAlvo.blur();
+                }}
+            }} catch (err) {{}}
+        }}
 
-        const html5QrCode = new Html5Qrcode("reader");
-        const config = {
+        const html5QrCode = new Html5Qrcode("{widget_id}");
+        const config = {{
             fps: 15,
-            qrbox: { width: 270, height: 120 },
+            qrbox: {{ width: 270, height: 120 }},
             aspectRatio: 1.5,
             formatsToSupport: [
                 Html5QrcodeSupportedFormats.EAN_13,
@@ -93,23 +95,23 @@ def renderizar_leitor_ao_vivo():
                 Html5QrcodeSupportedFormats.UPC_E,
                 Html5QrcodeSupportedFormats.CODE_128
             ]
-        };
+        }};
 
-        html5QrCode.start({ facingMode: "environment" }, config, (decodedText) => {
+        html5QrCode.start({{ facingMode: "environment" }}, config, (decodedText) => {{
             if (jaLeu) return;
             jaLeu = true;
             tocarBip();
             statusEl.style.color = "#34D399";
             statusEl.innerText = "✅ Código lido: " + decodedText;
-            html5QrCode.stop().catch(() => {});
+            html5QrCode.stop().catch(() => {{}});
             enviarEanParaStreamlit(decodedText);
-        }).then(() => {
+        }}).then(() => {{
             statusEl.style.color = "#60A5FA";
             statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
-        }).catch((err) => {
+        }}).catch((err) => {{
             statusEl.style.color = "#F87171";
             statusEl.innerText = "⚠️ Não foi possível abrir a câmera automática. Verifique a permissão do navegador.";
-        });
+        }});
     </script>
     """
     components.html(html_scanner, height=330)
@@ -554,7 +556,7 @@ def registrar_auditoria(acao, produto_nome, lote="-", quantidade=0, valor_total=
     except Exception:
         pass
 
-def listar_auditoria(limite=200):
+def listar_auditoria(limite=300):
     try:
         res = (
             supabase.table("auditoria_estoque")
@@ -564,7 +566,7 @@ def listar_auditoria(limite=200):
             .limit(limite)
             .execute()
         )
-        return res.data
+        return res.data or []
     except Exception:
         return []
 
@@ -643,7 +645,7 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
 # --- 4. FUNÇÕES DO BANCO DE DADOS (ISOLADAS POR LOJA) ---
 def listar_produtos():
     res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
-    return res.data
+    return res.data or []
 
 def buscar_produto_por_ean(ean):
     ean = str(ean).strip()
@@ -727,6 +729,11 @@ def on_ean_digitado_ou_bipado():
     else:
         st.session_state["cad_nome"] = ""
         st.toast("EAN lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+
+def on_consulta_gondola_alterada():
+    termo = str(st.session_state.get("consulta_gondola_input") or "").strip()
+    if termo:
+        st.session_state["scanner_consulta_ativo"] = False
 
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
     ean_limpo = str(ean).strip() if ean else ""
@@ -1125,7 +1132,8 @@ if col_sair.button("Sair 🔒", use_container_width=True):
 
 # --- 7. PROCESSAMENTO DOS DADOS ---
 produtos_salvos = listar_produtos()
-logs_auditoria = listar_auditoria() if PODE_VER_CUSTOS else []
+logs_auditoria_todos = listar_auditoria()
+logs_auditoria = logs_auditoria_todos if PODE_VER_CUSTOS else []
 hoje = date.today()
 dados_processados = []
 
@@ -1160,6 +1168,8 @@ for item in produtos_salvos:
 
     dados_processados.append({
         "ID": item["id"],
+        "EAN": str(item.get("ean") or "").strip(),
+        "Criado_Em": item.get("created_at") or item.get("criado_em") or "",
         "Status": status,
         "Produto": item["nome"],
         "Lote": item["lote"],
@@ -1204,6 +1214,167 @@ else:
     k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
 
 st.divider()
+
+# --- 8.5. CONSULTADOR DE GÔNDOLA (ESTILO MAESTRO: PREÇO VAREJO + ESTOQUE & MOVIMENTAÇÃO) ---
+st.session_state.setdefault("scanner_consulta_ativo", False)
+st.session_state.setdefault("limpar_consulta_gondola", False)
+
+if st.session_state["limpar_consulta_gondola"]:
+    st.session_state["consulta_gondola_input"] = ""
+    st.session_state["scanner_consulta_ativo"] = False
+    st.session_state["limpar_consulta_gondola"] = False
+else:
+    st.session_state.setdefault("consulta_gondola_input", "")
+
+def formatar_data_curta_br(valor_data):
+    if not valor_data:
+        return "—"
+    try:
+        ts = pd.to_datetime(valor_data)
+        if ts.tzinfo is not None:
+            ts = ts.tz_convert("America/Sao_Paulo")
+        return ts.strftime("%d/%m/%Y")
+    except Exception:
+        return "—"
+
+with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última Entrada)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
+    col_q1, col_q2, col_q3 = st.columns([2.6, 1.3, 1.1])
+    with col_q1:
+        termo_consulta = st.text_input(
+            "Pesquisar por EAN, Cód. Reduzido (ID) ou Nome:",
+            placeholder="Consulte aqui por EAN, ID ou nome...",
+            key="consulta_gondola_input",
+            on_change=on_consulta_gondola_alterada,
+        )
+    with col_q2:
+        st.write("")
+        st.write("")
+        lbl_cam_q = "⏹️ Fechar Câmera" if st.session_state["scanner_consulta_ativo"] else "📷 Bipar Item"
+        if st.button(lbl_cam_q, key="btn_cam_consulta", use_container_width=True, type="secondary" if st.session_state["scanner_consulta_ativo"] else "primary"):
+            st.session_state["scanner_consulta_ativo"] = not st.session_state["scanner_consulta_ativo"]
+            st.rerun()
+    with col_q3:
+        st.write("")
+        st.write("")
+        if st.button("🔄 Nova Pesquisa", key="btn_nova_pesquisa", use_container_width=True):
+            st.session_state["limpar_consulta_gondola"] = True
+            st.rerun()
+
+    if st.session_state["scanner_consulta_ativo"]:
+        renderizar_leitor_ao_vivo(alvo_placeholder="consulte aqui", widget_id="reader_consulta")
+
+    termo_limpo = str(termo_consulta or "").strip()
+    if termo_limpo:
+        correspondencias = []
+        for row in dados_processados:
+            if (
+                termo_limpo == row["EAN"]
+                or termo_limpo == str(row["ID"])
+                or termo_limpo.lower() in row["Produto"].lower()
+            ):
+                correspondencias.append(row)
+
+        if correspondencias:
+            # Se houver mais de um produto diferente com o termo, agrupa por (EAN ou Nome)
+            chaves_produtos = []
+            mapa_grupos = {}
+            for item_m in correspondencias:
+                chave_p = item_m["EAN"] if item_m["EAN"] else item_m["Produto"].upper()
+                if chave_p not in mapa_grupos:
+                    mapa_grupos[chave_p] = []
+                    chaves_produtos.append(chave_p)
+                mapa_grupos[chave_p].append(item_m)
+
+            if len(chaves_produtos) > 1:
+                opcoes_prod_q = {
+                    f"{mapa_grupos[k][0]['Produto']} (Cód: {mapa_grupos[k][0]['ID']} | EAN: {mapa_grupos[k][0]['EAN'] or '—'})": k
+                    for k in chaves_produtos
+                }
+                escolhido_q_lbl = st.selectbox("Mais de um produto encontrado. Selecione:", list(opcoes_prod_q.keys()), key="sel_prod_consulta")
+                lotes_item = mapa_grupos[opcoes_prod_q[escolhido_q_lbl]]
+            else:
+                lotes_item = mapa_grupos[chaves_produtos[0]]
+
+            lotes_ordenados = sorted(lotes_item, key=lambda x: x["Dias Restantes"])
+            lote_principal = lotes_ordenados[0]
+
+            nome_prod_q = lote_principal["Produto"]
+            ean_prod_q = lote_principal["EAN"] or "Não cadastrado"
+            cod_reduzido_q = lote_principal["ID"]
+            estoque_total_q = sum(x["Qtd"] for x in lotes_ordenados)
+
+            # Busca preço varejo (pega o maior preço de venda cadastrado entre os lotes ou sugerido)
+            precos_venda_ativos = [x["Preço Venda (R$)"] for x in lotes_ordenados if x["Preço Venda (R$)"] > 0]
+            preco_varejo_q = precos_venda_ativos[0] if precos_venda_ativos else lote_principal["Preco_De"]
+
+            # Busca Última Entrada e Última Saída na auditoria da loja
+            ultima_entrada_str = "—"
+            ultima_saida_str = "—"
+            for log in logs_auditoria_todos:
+                prod_log = str(log.get("produto_nome") or "").strip().lower()
+                acao_log = str(log.get("acao") or "")
+                det_log = str(log.get("detalhes") or "").lower()
+                bate_nome = (prod_log == nome_prod_q.lower()) or (nome_prod_q.lower() in det_log)
+                if not bate_nome:
+                    continue
+                if ultima_entrada_str == "—" and acao_log in ("CADASTRO", "IMPORTACAO_LOTE"):
+                    ultima_entrada_str = formatar_data_curta_br(log.get("criado_em"))
+                if ultima_saida_str == "—" and acao_log == "BAIXA":
+                    ultima_saida_str = formatar_data_curta_br(log.get("criado_em"))
+                if ultima_entrada_str != "—" and ultima_saida_str != "—":
+                    break
+
+            if ultima_entrada_str == "—":
+                datas_criacao = [x["Criado_Em"] for x in lotes_ordenados if x["Criado_Em"]]
+                if datas_criacao:
+                    ultima_entrada_str = formatar_data_curta_br(max(datas_criacao))
+
+            # Cabeçalho fixo do produto (igual ao topo da ficha do Maestro)
+            st.markdown(f"### 🏷️ {nome_prod_q}")
+            st.caption(f"**Cód. reduzido:** `{cod_reduzido_q}`  •  **Cód. barras (EAN):** `{ean_prod_q}`")
+
+            aba_q_preco, aba_q_estoque = st.tabs(["💲 PREÇO", "📦 ESTOQUE E MOVIMENTAÇÃO"])
+
+            with aba_q_preco:
+                c_p1, c_p2 = st.columns(2)
+                with c_p1:
+                    with st.container(border=True):
+                        st.caption("VAREJO (R$) • Por unidade")
+                        if preco_varejo_q > 0:
+                            st.markdown(f"## R$ {preco_varejo_q:,.2f}")
+                            st.caption("Emb. 1 und.")
+                        else:
+                            st.markdown("## Não informado")
+                            st.caption("Cadastre o preço de venda no produto")
+
+                with c_p2:
+                    with st.container(border=True):
+                        if lote_principal["Desconto_Pct"] > 0 and lote_principal["Preco_Por"] > 0:
+                            st.caption(f"SUGESTÃO PROMOÇÃO VALIDADE ({lote_principal['Desconto_Pct']}% OFF)")
+                            st.markdown(f"## R$ {lote_principal['Preco_Por']:,.2f}")
+                            st.caption(f"Válido até {lote_principal['Validade']} ({lote_principal['Dias Restantes']}d)")
+                        else:
+                            st.caption("STATUS COMERCIAL / VALIDADE")
+                            st.markdown(f"### {lote_principal['Status']}")
+                            st.caption(f"Próximo vencimento: {lote_principal['Validade']}")
+
+            with aba_q_estoque:
+                with st.container(border=True):
+                    st.markdown("**ESTOQUE FILIAL**")
+                    e_col1, e_col2 = st.columns(2)
+                    e_col1.metric("Disponível", f"{estoque_total_q} und.")
+                    e_col2.metric("Próximo Vencimento", lote_principal["Validade"], delta=f"{lote_principal['Dias Restantes']} dias")
+
+                    m_col1, m_col2 = st.columns(2)
+                    m_col1.metric("Última Entrada", ultima_entrada_str)
+                    m_col2.metric("Última Saída", ultima_saida_str)
+
+                if len(lotes_ordenados) > 1:
+                    st.caption(f"Lotes ativos deste produto ({len(lotes_ordenados)}):")
+                    df_lotes_q = pd.DataFrame(lotes_ordenados)[["Status", "Lote", "Qtd", "Validade", "Dias Restantes"]]
+                    st.dataframe(df_lotes_q, use_container_width=True, hide_index=True)
+        else:
+            st.warning(f"Nenhum produto encontrado no estoque desta loja para **'{termo_limpo}'**.")
 
 # --- 9. CADASTRO DE NOVO LOTE ---
 st.session_state.setdefault("scanner_ativo", False)
@@ -1257,7 +1428,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 st.rerun()
 
         if st.session_state["scanner_ativo"]:
-            renderizar_leitor_ao_vivo()
+            renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad")
 
         with st.form("form_cadastro", clear_on_submit=False):
             if PODE_VER_CUSTOS:
@@ -1351,7 +1522,7 @@ if dados_processados:
                     st.warning(msg)
 
         with col_acao2:
-            df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct"])
+            df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em"])
             csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
             st.download_button(
                 label="📥 Baixar Planilha (Excel/CSV)",
