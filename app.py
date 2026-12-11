@@ -625,6 +625,24 @@ def buscar_produto_por_ean(ean):
 
     return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0}
 
+def on_ean_digitado_ou_bipado():
+    ean_lido = str(st.session_state.get("cad_ean") or "").strip()
+    if not ean_lido or ean_lido == st.session_state.get("ultimo_ean_buscado"):
+        return
+
+    st.session_state["ultimo_ean_buscado"] = ean_lido
+    info = buscar_produto_por_ean(ean_lido)
+    if info["nome"]:
+        st.session_state["cad_nome"] = info["nome"]
+        if info["preco_custo"] > 0:
+            st.session_state["cad_custo"] = info["preco_custo"]
+        if info["preco_venda"] > 0:
+            st.session_state["cad_venda"] = info["preco_venda"]
+        st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+    else:
+        st.session_state["cad_nome"] = ""
+        st.toast("EAN bipado! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
     ean_limpo = str(ean).strip() if ean else ""
     lote_limpo = lote.strip() if lote else "-"
@@ -663,7 +681,7 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
         lote=lote_limpo,
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
-        motivo="Entrada manual / câmera",
+        motivo="Entrada manual / câmera / leitor",
         detalhes=f"Validade: {validade.strftime('%d/%m/%Y')}",
     )
 
@@ -1105,6 +1123,7 @@ st.divider()
 # --- 9. CADASTRO DE NOVO LOTE ---
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("limpar_form_cadastro", False)
+st.session_state.setdefault("ultimo_ean_buscado", "")
 
 if st.session_state["limpar_form_cadastro"]:
     st.session_state["cad_ean"] = ""
@@ -1112,6 +1131,7 @@ if st.session_state["limpar_form_cadastro"]:
     st.session_state["cad_lote"] = ""
     st.session_state["cad_custo"] = 0.0
     st.session_state["cad_venda"] = 0.0
+    st.session_state["ultimo_ean_buscado"] = ""
     st.session_state["limpar_form_cadastro"] = False
 else:
     st.session_state.setdefault("cad_ean", "")
@@ -1123,53 +1143,65 @@ else:
 titulo_expander = (
     "➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)"
     if PODE_IMPORTAR_LOTE
-    else "➕ Cadastrar Novo Produto (Câmera ou Manual)"
+    else "➕ Cadastrar Novo Produto (Leitor, Câmera ou Manual)"
 )
 
 with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
     if PODE_IMPORTAR_LOTE:
-        aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Código de Barras", "📥 Importar Nota Fiscal (XML) ou Planilha"])
+        aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Leitor EAN", "📥 Importar Nota Fiscal (XML) ou Planilha"])
     else:
         aba_unit = st.container()
         aba_lote = None
 
     with aba_unit:
-        if CAMERA_DISPONIVEL:
-            label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler Código de Barras pela Câmera"
-            if st.button(label_cam, use_container_width=True):
-                st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
-                st.rerun()
+        col_ean_usb, col_cam_btn = st.columns([2.2, 1.8])
+        with col_ean_usb:
+            ean = st.text_input(
+                "📟 Código de Barras / EAN (Leitor USB/Bluetooth ou digite e dê Enter):",
+                placeholder="Bipe aqui com o leitor ou digite o EAN...",
+                key="cad_ean",
+                on_change=on_ean_digitado_ou_bipado,
+            )
 
-            if st.session_state["scanner_ativo"]:
-                foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
-                if foto_codigo is not None:
-                    imagem = Image.open(foto_codigo)
-                    codigos = ler_codigo_barras(imagem)
-                    if codigos:
-                        ean_lido = codigos[0].data.decode("utf-8").strip()
-                        st.session_state["cad_ean"] = ean_lido
-                        st.session_state["scanner_ativo"] = False
+        with col_cam_btn:
+            st.write("")
+            st.write("")
+            if CAMERA_DISPONIVEL:
+                label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler pela Câmera do Celular"
+                if st.button(label_cam, use_container_width=True):
+                    st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
+                    st.rerun()
 
-                        with st.spinner(f"Buscando produto {ean_lido}..."):
-                            info = buscar_produto_por_ean(ean_lido)
-                            if info["nome"]:
-                                st.session_state["cad_nome"] = info["nome"]
-                                if info["preco_custo"] > 0:
-                                    st.session_state["cad_custo"] = info["preco_custo"]
-                                if info["preco_venda"] > 0:
-                                    st.session_state["cad_venda"] = info["preco_venda"]
-                                st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
-                            else:
-                                st.session_state["cad_nome"] = ""
-                                st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
-                        st.rerun()
-                    else:
-                        st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
+        if CAMERA_DISPONIVEL and st.session_state["scanner_ativo"]:
+            foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
+            if foto_codigo is not None:
+                imagem = Image.open(foto_codigo)
+                codigos = ler_codigo_barras(imagem)
+                if codigos:
+                    ean_lido = codigos[0].data.decode("utf-8").strip()
+                    st.session_state["cad_ean"] = ean_lido
+                    st.session_state["scanner_ativo"] = False
+                    st.session_state["ultimo_ean_buscado"] = ean_lido
+
+                    with st.spinner(f"Buscando produto {ean_lido}..."):
+                        info = buscar_produto_por_ean(ean_lido)
+                        if info["nome"]:
+                            st.session_state["cad_nome"] = info["nome"]
+                            if info["preco_custo"] > 0:
+                                st.session_state["cad_custo"] = info["preco_custo"]
+                            if info["preco_venda"] > 0:
+                                st.session_state["cad_venda"] = info["preco_venda"]
+                            st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
+                        else:
+                            st.session_state["cad_nome"] = ""
+                            st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+                    st.rerun()
+                else:
+                    st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
 
         with st.form("form_cadastro", clear_on_submit=False):
             if PODE_VER_CUSTOS:
-                c0, c1, c2, c3, c4, c5, c6 = st.columns([1.8, 2.8, 1.4, 1, 1.3, 1.3, 1.8])
-                ean = c0.text_input("EAN (opcional)", key="cad_ean")
+                c1, c2, c3, c4, c5, c6 = st.columns([3.2, 1.5, 1, 1.4, 1.4, 1.8])
                 nome = c1.text_input("Nome do Produto *", key="cad_nome")
                 lote = c2.text_input("Lote (opcional)", key="cad_lote")
                 qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
@@ -1177,8 +1209,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 preco_venda = c5.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
                 validade = c6.date_input("Validade *", value=date.today())
             else:
-                c0, c1, c2, c3, c4 = st.columns([2, 3.2, 1.6, 1.2, 2])
-                ean = c0.text_input("EAN (opcional)", key="cad_ean")
+                c1, c2, c3, c4 = st.columns([3.6, 1.8, 1.2, 2])
                 nome = c1.text_input("Nome do Produto *", key="cad_nome")
                 lote = c2.text_input("Lote (opcional)", key="cad_lote")
                 qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
@@ -1244,7 +1275,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-# --- 10. TABELA PRINCIPAL, ETIQUETA, BAIXA E AUDITORIA ---
+# --- 10. TABELA PRINCIPAL, ETIQUETA E OPERAÇÕES ---
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
@@ -1325,86 +1356,97 @@ if dados_processados:
                 f"Válido até {r_etq['Validade']} | Lote: {r_etq['Lote']}",
                 language="text"
             )
+else:
+    df = pd.DataFrame()
+    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto' acima para começar.")
 
-    st.divider()
+st.divider()
 
-    # --- 11. OPERAÇÕES DE BAIXA, EDIÇÃO, AUDITORIA E EQUIPE ---
-    opcoes_itens = {
-        f"ID {row['ID']} — {row['Produto']} (Lote: {row['Lote']} | Qtd: {row['Qtd']} | Val: {row['Validade']})": row
-        for _, row in df.iterrows()
-    }
-
-    nomes_abas = ["📤 Dar Baixa no Estoque"]
+# --- 11. OPERAÇÕES DE BAIXA, EDIÇÃO, AUDITORIA E EQUIPE (SEMPRE ACESSÍVEIS) ---
+nomes_abas = []
+if not df.empty:
+    nomes_abas.append("📤 Dar Baixa no Estoque")
     if PODE_EDITAR:
         nomes_abas.append("✏️ Editar Produto Salvo")
-    if PODE_VER_CUSTOS:
-        nomes_abas.append("📜 Histórico & Auditoria")
-    if PODE_GERENCIAR_EQUIPE:
-        nomes_abas.append("👥 Equipe & Permissões")
+if PODE_VER_CUSTOS:
+    nomes_abas.append("📜 Histórico & Auditoria")
+if PODE_GERENCIAR_EQUIPE:
+    nomes_abas.append("👥 Equipe & Permissões")
+
+if nomes_abas:
+    opcoes_itens = (
+        {
+            f"ID {row['ID']} — {row['Produto']} (Lote: {row['Lote']} | Qtd: {row['Qtd']} | Val: {row['Validade']})": row
+            for _, row in df.iterrows()
+        }
+        if not df.empty
+        else {}
+    )
 
     abas_rodape = st.tabs(nomes_abas)
     idx_aba = 0
 
-    with abas_rodape[idx_aba]:
-        idx_aba += 1
-        item_escolhido_baixa = st.selectbox("Selecione o lote para dar baixa:", list(opcoes_itens.keys()), key="sel_baixa")
-        dados_baixa = opcoes_itens[item_escolhido_baixa]
-
-        with st.form("form_baixa_motivo"):
-            b1, b2, b3 = st.columns([1.2, 2.3, 2.5])
-            qtd_baixa = b1.number_input(
-                "Qtd a baixar",
-                min_value=1,
-                max_value=int(dados_baixa["Qtd"]),
-                value=int(dados_baixa["Qtd"]),
-                step=1,
-            )
-            motivo_baixa = b2.selectbox(
-                "Motivo da baixa *",
-                [
-                    "Vendido em Promoção (Prejuízo Evitado)",
-                    "Vendido (Preço Normal)",
-                    "Perda / Vencido / Descarte",
-                    "Ajuste de Inventário",
-                ],
-            )
-            obs_baixa = b3.text_input("Observação (opcional)", placeholder="Ex: Etiqueta 25% OFF na ponta de gôndola")
-
-            if st.form_submit_button("✅ Confirmar Baixa e Registrar Auditoria", type="primary"):
-                dar_baixa_produto(dados_baixa, qtd_baixa, motivo_baixa, obs_baixa)
-                st.success(f"Baixa de {qtd_baixa} un. registrada ({motivo_baixa})!")
-                st.rerun()
-
-    if PODE_EDITAR:
+    if not df.empty:
         with abas_rodape[idx_aba]:
             idx_aba += 1
-            item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
-            dados_item = opcoes_itens[item_escolhido_edit]
+            item_escolhido_baixa = st.selectbox("Selecione o lote para dar baixa:", list(opcoes_itens.keys()), key="sel_baixa")
+            dados_baixa = opcoes_itens[item_escolhido_baixa]
 
-            with st.form("form_edicao"):
-                e1, e2, e3, e4, e5, e6 = st.columns([2.8, 1.8, 1, 1.3, 1.3, 1.8])
-                novo_nome = e1.text_input("Nome do Produto", value=dados_item["Produto"])
-                novo_lote = e2.text_input("Lote", value=dados_item["Lote"])
-                nova_qtd = e3.number_input("Qtd", min_value=1, value=int(dados_item["Qtd"]), step=1)
-                novo_custo = e4.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
-                nova_venda = e5.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
-                nova_validade = e6.date_input("Validade", value=dados_item["Validade_ISO"])
+            with st.form("form_baixa_motivo"):
+                b1, b2, b3 = st.columns([1.2, 2.3, 2.5])
+                qtd_baixa = b1.number_input(
+                    "Qtd a baixar",
+                    min_value=1,
+                    max_value=int(dados_baixa["Qtd"]),
+                    value=int(dados_baixa["Qtd"]),
+                    step=1,
+                )
+                motivo_baixa = b2.selectbox(
+                    "Motivo da baixa *",
+                    [
+                        "Vendido em Promoção (Prejuízo Evitado)",
+                        "Vendido (Preço Normal)",
+                        "Perda / Vencido / Descarte",
+                        "Ajuste de Inventário",
+                    ],
+                )
+                obs_baixa = b3.text_input("Observação (opcional)", placeholder="Ex: Etiqueta 25% OFF na ponta de gôndola")
 
-                if st.form_submit_button("✅ Salvar Alterações", type="primary"):
-                    if novo_nome.strip():
-                        atualizar_produto(
-                            int(dados_item["ID"]),
-                            novo_nome,
-                            novo_lote,
-                            nova_qtd,
-                            novo_custo,
-                            nova_validade,
-                            nova_venda if nova_venda > 0 else None,
-                        )
-                        st.success("Produto atualizado e registrado na auditoria!")
-                        st.rerun()
-                    else:
-                        st.error("O nome do produto não pode ficar em branco.")
+                if st.form_submit_button("✅ Confirmar Baixa e Registrar Auditoria", type="primary"):
+                    dar_baixa_produto(dados_baixa, qtd_baixa, motivo_baixa, obs_baixa)
+                    st.success(f"Baixa de {qtd_baixa} un. registrada ({motivo_baixa})!")
+                    st.rerun()
+
+        if PODE_EDITAR:
+            with abas_rodape[idx_aba]:
+                idx_aba += 1
+                item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
+                dados_item = opcoes_itens[item_escolhido_edit]
+
+                with st.form("form_edicao"):
+                    e1, e2, e3, e4, e5, e6 = st.columns([2.8, 1.8, 1, 1.3, 1.3, 1.8])
+                    novo_nome = e1.text_input("Nome do Produto", value=dados_item["Produto"])
+                    novo_lote = e2.text_input("Lote", value=dados_item["Lote"])
+                    nova_qtd = e3.number_input("Qtd", min_value=1, value=int(dados_item["Qtd"]), step=1)
+                    novo_custo = e4.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
+                    nova_venda = e5.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
+                    nova_validade = e6.date_input("Validade", value=dados_item["Validade_ISO"])
+
+                    if st.form_submit_button("✅ Salvar Alterações", type="primary"):
+                        if novo_nome.strip():
+                            atualizar_produto(
+                                int(dados_item["ID"]),
+                                novo_nome,
+                                novo_lote,
+                                nova_qtd,
+                                novo_custo,
+                                nova_validade,
+                                nova_venda if nova_venda > 0 else None,
+                            )
+                            st.success("Produto atualizado e registrado na auditoria!")
+                            st.rerun()
+                        else:
+                            st.error("O nome do produto não pode ficar em branco.")
 
     if PODE_VER_CUSTOS:
         with abas_rodape[idx_aba]:
@@ -1508,5 +1550,3 @@ if dados_processados:
                     st.info("Nenhum funcionário cadastrado além do acesso principal da loja.")
             except Exception as err_eq:
                 st.error(f"Erro ao carregar equipe: {err_eq}")
-else:
-    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto' acima para começar.")
