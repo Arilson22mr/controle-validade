@@ -255,7 +255,6 @@ def renderizar_painel_rede(sessao):
     except Exception:
         todas_auditorias = []
 
-    # Seletor de escopo: Rede inteira ou Filial específica
     opcoes_escopo = ["🌐 Toda a Rede (Consolidado)"] + [
         f"🏪 {f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})" for f in filiais
     ]
@@ -270,7 +269,6 @@ def renderizar_painel_rede(sessao):
     prods_filtrados = [p for p in todos_produtos if p["loja_id"] in ids_filtro]
     aud_filtradas = [a for a in todas_auditorias if a["loja_id"] in ids_filtro]
 
-    # Cálculo consolidado
     total_lotes = len(prods_filtrados)
     vencidos = 0
     urgentes = 0
@@ -375,7 +373,6 @@ def renderizar_painel_rede(sessao):
 
     st.divider()
 
-    # Ranking comparativo das filiais
     st.subheader("📊 Comparativo & Ranking de Eficiência por Filial")
     lista_ranking = []
     for fid, info in resumo_por_filial.items():
@@ -397,7 +394,6 @@ def renderizar_painel_rede(sessao):
         },
     )
 
-    # Atalho para entrar operacionalmente em qualquer filial com 1 clique
     with st.expander("🔑 Acessar Operação de uma Filial Específica"):
         col_f1, col_f2 = st.columns([3, 1])
         mapa_filiais_obj = {f"{f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})": f for f in filiais}
@@ -420,7 +416,6 @@ def renderizar_painel_rede(sessao):
 
     st.divider()
 
-    # Radar consolidado de itens críticos (<= 30 dias) em todas as filiais
     st.subheader("🚨 Radar Crítico da Rede (Vencidos e ≤ 30 dias)")
     if linhas_criticas_rede:
         df_crit_rede = pd.DataFrame(linhas_criticas_rede).sort_values(by="Dias Restantes")
@@ -1109,10 +1104,21 @@ st.divider()
 
 # --- 9. CADASTRO DE NOVO LOTE ---
 st.session_state.setdefault("scanner_ativo", False)
-st.session_state.setdefault("cad_ean", "")
-st.session_state.setdefault("cad_nome", "")
-st.session_state.setdefault("cad_custo", 0.0)
-st.session_state.setdefault("cad_venda", 0.0)
+st.session_state.setdefault("limpar_form_cadastro", False)
+
+if st.session_state["limpar_form_cadastro"]:
+    st.session_state["cad_ean"] = ""
+    st.session_state["cad_nome"] = ""
+    st.session_state["cad_lote"] = ""
+    st.session_state["cad_custo"] = 0.0
+    st.session_state["cad_venda"] = 0.0
+    st.session_state["limpar_form_cadastro"] = False
+else:
+    st.session_state.setdefault("cad_ean", "")
+    st.session_state.setdefault("cad_nome", "")
+    st.session_state.setdefault("cad_lote", "")
+    st.session_state.setdefault("cad_custo", 0.0)
+    st.session_state.setdefault("cad_venda", 0.0)
 
 titulo_expander = (
     "➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)"
@@ -1165,7 +1171,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 c0, c1, c2, c3, c4, c5, c6 = st.columns([1.8, 2.8, 1.4, 1, 1.3, 1.3, 1.8])
                 ean = c0.text_input("EAN (opcional)", key="cad_ean")
                 nome = c1.text_input("Nome do Produto *", key="cad_nome")
-                lote = c2.text_input("Lote (opcional)")
+                lote = c2.text_input("Lote (opcional)", key="cad_lote")
                 qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
                 preco_custo = c4.number_input("Custo (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
                 preco_venda = c5.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
@@ -1174,7 +1180,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 c0, c1, c2, c3, c4 = st.columns([2, 3.2, 1.6, 1.2, 2])
                 ean = c0.text_input("EAN (opcional)", key="cad_ean")
                 nome = c1.text_input("Nome do Produto *", key="cad_nome")
-                lote = c2.text_input("Lote (opcional)")
+                lote = c2.text_input("Lote (opcional)", key="cad_lote")
                 qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
                 validade = c4.date_input("Validade *", value=date.today())
                 preco_custo = st.session_state.get("cad_custo", 0.0)
@@ -1183,11 +1189,8 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
             if st.form_submit_button("💾 Salvar Produto", type="primary"):
                 if nome.strip():
                     adicionar_produto(nome, lote, qtd, preco_custo, validade, ean, preco_venda if preco_venda > 0 else None)
-                    st.session_state["cad_ean"] = ""
-                    st.session_state["cad_nome"] = ""
-                    st.session_state["cad_custo"] = 0.0
-                    st.session_state["cad_venda"] = 0.0
-                    st.success(f"'{nome}' cadastrado com sucesso!")
+                    st.session_state["limpar_form_cadastro"] = True
+                    st.toast(f"'{nome}' cadastrado com sucesso!", icon="✅")
                     st.rerun()
                 else:
                     st.error("Preencha o nome do produto.")
