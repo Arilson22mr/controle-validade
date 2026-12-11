@@ -6,7 +6,7 @@ from supabase import create_client
 from datetime import datetime, date, timedelta
 
 try:
-    from PIL import Image
+    from PIL import Image, ImageEnhance, ImageOps
     from pyzbar.pyzbar import decode as ler_codigo_barras
     CAMERA_DISPONIVEL = True
 except Exception:
@@ -625,6 +625,22 @@ def buscar_produto_por_ean(ean):
 
     return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0}
 
+def decodificar_ean_com_melhoria(imagem_pil):
+    codigos = ler_codigo_barras(imagem_pil)
+    if codigos:
+        return codigos
+
+    cinza = ImageOps.grayscale(imagem_pil)
+    cinza = ImageEnhance.Contrast(cinza).enhance(1.8)
+    cinza = ImageEnhance.Sharpness(cinza).enhance(2.0)
+    codigos = ler_codigo_barras(cinza)
+    if codigos:
+        return codigos
+
+    w, h = cinza.size
+    recorte = cinza.crop((int(w * 0.15), int(h * 0.20), int(w * 0.85), int(h * 0.80)))
+    return ler_codigo_barras(recorte)
+
 def on_ean_digitado_ou_bipado():
     ean_lido = str(st.session_state.get("cad_ean") or "").strip()
     if not ean_lido or ean_lido == st.session_state.get("ultimo_ean_buscado"):
@@ -1173,10 +1189,11 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                     st.rerun()
 
         if CAMERA_DISPONIVEL and st.session_state["scanner_ativo"]:
+            st.caption("Dica: mantenha o produto a cerca de 12–18 cm da câmera para evitar desfocar e centralize o código.")
             foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
             if foto_codigo is not None:
                 imagem = Image.open(foto_codigo)
-                codigos = ler_codigo_barras(imagem)
+                codigos = decodificar_ean_com_melhoria(imagem)
                 if codigos:
                     ean_lido = codigos[0].data.decode("utf-8").strip()
                     st.session_state["cad_ean"] = ean_lido
@@ -1197,7 +1214,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                             st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
                     st.rerun()
                 else:
-                    st.warning("Não consegui ler o código de barras. Tente aproximar mais e focar bem nas barras.")
+                    st.warning("Não consegui ler o código de barras. Tente afastar um pouco (12–18 cm) e evitar brilho direto na embalagem.")
 
         with st.form("form_cadastro", clear_on_submit=False):
             if PODE_VER_CUSTOS:
