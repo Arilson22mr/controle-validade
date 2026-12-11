@@ -165,7 +165,6 @@ def autenticar_acesso(codigo, senha, modo="loja"):
     if not codigo or not senha:
         return None, "Informe o Código e a Senha de acesso."
 
-    # MODO MATRIZ / REDE
     if modo == "rede":
         rede_obj = buscar_rede_por_codigo(codigo)
         if not rede_obj:
@@ -187,16 +186,14 @@ def autenticar_acesso(codigo, senha, modo="loja"):
         if not filiais:
             return None, "Nenhuma filial ativa vinculada a esta rede ainda."
 
-        sessao = {
+        return {
             "tipo": "rede",
             "rede": rede_obj,
             "filiais": filiais,
             "codigo": codigo,
             "senha": senha,
-        }
-        return sessao, None
+        }, None
 
-    # MODO LOJA INDIVIDUAL (ADMIN / GERENTE / REPOSITOR)
     loja_obj = buscar_loja_por_codigo(codigo)
     if not loja_obj:
         return None, "Código da loja não encontrado. Verifique com o administrador."
@@ -219,7 +216,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
             usr = res_usr.data[0]
             if not usr.get("ativo", True):
                 return None, "Este acesso de funcionário está desativado."
-            sessao = {
+            return {
                 "tipo": "loja",
                 "loja": loja_obj,
                 "usuario": {
@@ -229,13 +226,12 @@ def autenticar_acesso(codigo, senha, modo="loja"):
                 },
                 "codigo": codigo,
                 "senha": senha,
-            }
-            return sessao, None
+            }, None
     except Exception:
         pass
 
     if str(loja_obj.get("senha") or "").strip() == senha:
-        sessao = {
+        return {
             "tipo": "loja",
             "loja": loja_obj,
             "usuario": {
@@ -245,8 +241,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
             },
             "codigo": codigo,
             "senha": senha,
-        }
-        return sessao, None
+        }, None
 
     return None, "Senha incorreta para esta loja. Verifique e tente novamente."
 
@@ -647,6 +642,13 @@ def listar_produtos():
     res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
     return res.data or []
 
+def listar_catalogo_ean():
+    try:
+        res = supabase.table("catalogo_ean").select("*").execute()
+        return res.data or []
+    except Exception:
+        return []
+
 def buscar_produto_por_ean(ean):
     ean = str(ean).strip()
     if not ean:
@@ -774,7 +776,7 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
         motivo="Entrada manual / leitor ao vivo",
-        detalhes=f"Validade: {validade.strftime('%d/%m/%Y')}",
+        detalhes=f"EAN: {ean_limpo or '-'} | Validade: {validade.strftime('%d/%m/%Y')}",
     )
 
 def adicionar_produtos_em_lote(lista_registros):
@@ -1132,10 +1134,20 @@ if col_sair.button("Sair 🔒", use_container_width=True):
 
 # --- 7. PROCESSAMENTO DOS DADOS ---
 produtos_salvos = listar_produtos()
+catalogo_salvo = listar_catalogo_ean()
 logs_auditoria_todos = listar_auditoria()
 logs_auditoria = logs_auditoria_todos if PODE_VER_CUSTOS else []
 hoje = date.today()
 dados_processados = []
+
+mapa_nome_para_ean = {}
+mapa_ean_para_nome = {}
+for cat in catalogo_salvo:
+    ean_c = str(cat.get("ean") or "").strip()
+    nome_c = str(cat.get("nome_produto") or "").strip().lower()
+    if ean_c and nome_c:
+        mapa_nome_para_ean[nome_c] = ean_c
+        mapa_ean_para_nome[ean_c] = cat.get("nome_produto", "").strip()
 
 qtd_vencidos = 0
 qtd_urgentes = 0
@@ -1148,6 +1160,10 @@ for item in produtos_salvos:
     custo_unit = float(item.get("preco_custo") or 0)
     venda_unit = float(item.get("preco_venda") or 0)
     valor_lote = custo_unit * int(item["quantidade"])
+
+    ean_item = str(item.get("ean") or "").strip()
+    if not ean_item:
+        ean_item = mapa_nome_para_ean.get(str(item["nome"]).strip().lower(), "")
 
     if dias_restantes < 0:
         status = "🔴 VENCIDO"
@@ -1168,7 +1184,7 @@ for item in produtos_salvos:
 
     dados_processados.append({
         "ID": item["id"],
-        "EAN": str(item.get("ean") or "").strip(),
+        "EAN": ean_item,
         "Criado_Em": item.get("created_at") or item.get("criado_em") or "",
         "Status": status,
         "Produto": item["nome"],
@@ -1274,8 +1290,13 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
             ):
                 correspondencias.append(row)
 
+        nome_catalogo_match = mapa_ean_para_nome.get(termo_limpo, "")
+        if not correspondencias and nome_catalogo_match:
+            for row in dados_processados:
+                if row["Produto"].strip().lower() == nome_catalogo_match.strip().lower():
+                    correspondencias.append(row)
+
         if correspondencias:
-            # Se houver mais de um produto diferente com o termo, agrupa por (EAN ou Nome)
             chaves_produtos = []
             mapa_grupos = {}
             for item_m in correspondencias:
@@ -1299,15 +1320,13 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
             lote_principal = lotes_ordenados[0]
 
             nome_prod_q = lote_principal["Produto"]
-            ean_prod_q = lote_principal["EAN"] or "Não cadastrado"
+            ean_prod_q = lote_principal["EAN"] or (termo_limpo if termo_limpo.isdigit() else "Não cadastrado")
             cod_reduzido_q = lote_principal["ID"]
             estoque_total_q = sum(x["Qtd"] for x in lotes_ordenados)
 
-            # Busca preço varejo (pega o maior preço de venda cadastrado entre os lotes ou sugerido)
             precos_venda_ativos = [x["Preço Venda (R$)"] for x in lotes_ordenados if x["Preço Venda (R$)"] > 0]
             preco_varejo_q = precos_venda_ativos[0] if precos_venda_ativos else lote_principal["Preco_De"]
 
-            # Busca Última Entrada e Última Saída na auditoria da loja
             ultima_entrada_str = "—"
             ultima_saida_str = "—"
             for log in logs_auditoria_todos:
@@ -1329,7 +1348,6 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
                 if datas_criacao:
                     ultima_entrada_str = formatar_data_curta_br(max(datas_criacao))
 
-            # Cabeçalho fixo do produto (igual ao topo da ficha do Maestro)
             st.markdown(f"### 🏷️ {nome_prod_q}")
             st.caption(f"**Cód. reduzido:** `{cod_reduzido_q}`  •  **Cód. barras (EAN):** `{ean_prod_q}`")
 
@@ -1373,6 +1391,8 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
                     st.caption(f"Lotes ativos deste produto ({len(lotes_ordenados)}):")
                     df_lotes_q = pd.DataFrame(lotes_ordenados)[["Status", "Lote", "Qtd", "Validade", "Dias Restantes"]]
                     st.dataframe(df_lotes_q, use_container_width=True, hide_index=True)
+        elif nome_catalogo_match:
+            st.info(f"O código **{termo_limpo}** consta no catálogo como **{nome_catalogo_match}**, mas não há lotes ativos no estoque desta loja no momento.")
         else:
             st.warning(f"Nenhum produto encontrado no estoque desta loja para **'{termo_limpo}'**.")
 
