@@ -740,25 +740,32 @@ def on_consulta_gondola_alterada():
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
     ean_limpo = str(ean).strip() if ean else ""
     lote_limpo = lote.strip() if lote else "-"
+    venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
+
     dados_insert = {
         "loja_id": LOJA_ID,
         "nome": nome.strip(),
         "lote": lote_limpo,
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
-        "validade": validade.strftime("%Y-%m-%d")
+        "validade": validade.strftime("%Y-%m-%d"),
     }
     if ean_limpo:
         dados_insert["ean"] = ean_limpo
-    if preco_venda is not None and float(preco_venda) > 0:
-        dados_insert["preco_venda"] = float(preco_venda)
+    if venda_val > 0:
+        dados_insert["preco_venda"] = venda_val
 
     try:
         supabase.table("produtos").insert(dados_insert).execute()
     except Exception:
-        dados_insert.pop("ean", None)
-        dados_insert.pop("preco_venda", None)
-        supabase.table("produtos").insert(dados_insert).execute()
+        dados_sem_venda = dict(dados_insert)
+        dados_sem_venda.pop("preco_venda", None)
+        try:
+            supabase.table("produtos").insert(dados_sem_venda).execute()
+        except Exception:
+            dados_basicos = dict(dados_sem_venda)
+            dados_basicos.pop("ean", None)
+            supabase.table("produtos").insert(dados_basicos).execute()
 
     if ean_limpo:
         try:
@@ -776,7 +783,7 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
         motivo="Entrada manual / leitor ao vivo",
-        detalhes=f"EAN: {ean_limpo or '-'} | Validade: {validade.strftime('%d/%m/%Y')}",
+        detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Validade: {validade.strftime('%d/%m/%Y')}",
     )
 
 def adicionar_produtos_em_lote(lista_registros):
@@ -1003,15 +1010,15 @@ def ler_planilha_importacao(arquivo):
 
 def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None):
     lote_limpo = lote.strip() if lote else "-"
+    venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
     dados_update = {
         "nome": nome.strip(),
         "lote": lote_limpo,
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
-        "validade": validade.strftime("%Y-%m-%d")
+        "validade": validade.strftime("%Y-%m-%d"),
+        "preco_venda": venda_val,
     }
-    if preco_venda is not None and float(preco_venda) > 0:
-        dados_update["preco_venda"] = float(preco_venda)
 
     try:
         supabase.table("produtos").update(dados_update).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
@@ -1026,7 +1033,7 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
         motivo="Alteração de cadastro",
-        detalhes=f"Nova validade: {validade.strftime('%d/%m/%Y')}",
+        detalhes=f"Venda: {venda_val:.2f} | Nova validade: {validade.strftime('%d/%m/%Y')}",
     )
 
 def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
@@ -1325,7 +1332,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
             estoque_total_q = sum(x["Qtd"] for x in lotes_ordenados)
 
             precos_venda_ativos = [x["Preço Venda (R$)"] for x in lotes_ordenados if x["Preço Venda (R$)"] > 0]
-            preco_varejo_q = precos_venda_ativos[0] if precos_venda_ativos else lote_principal["Preco_De"]
+            preco_varejo_q = precos_venda_ativos[0] if precos_venda_ativos else 0.0
 
             ultima_entrada_str = "—"
             ultima_saida_str = "—"
