@@ -1,16 +1,10 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import pandas as pd
 import requests
 import xml.etree.ElementTree as ET
 from supabase import create_client
 from datetime import datetime, date, timedelta
-
-try:
-    from PIL import Image, ImageEnhance, ImageOps
-    from pyzbar.pyzbar import decode as ler_codigo_barras
-    CAMERA_DISPONIVEL = True
-except Exception:
-    CAMERA_DISPONIVEL = False
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
@@ -29,6 +23,96 @@ def iniciar_conexao():
     return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 
 supabase = iniciar_conexao()
+
+# --- COMPONENTE DE LEITOR AO VIVO (CÂMERA TRASEIRA CONTÍNUA NO NAVEGADOR) ---
+def renderizar_leitor_ao_vivo():
+    html_scanner = """
+    <div style="font-family: sans-serif; text-align: center; background: #111827; padding: 12px; border-radius: 10px; border: 1px solid #374151;">
+        <div id="status-scan" style="color: #FBBF24; font-size: 14px; font-weight: 600; margin-bottom: 8px;">
+            📷 Iniciando câmera traseira... Aponte para o código de barras
+        </div>
+        <div id="reader" style="width: 100%; max-width: 440px; margin: 0 auto; border-radius: 8px; overflow: hidden;"></div>
+        <div style="color: #9CA3AF; font-size: 12px; margin-top: 8px;">
+            Mantenha a 12–18 cm de distância. A leitura ocorre automaticamente.
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+    <script>
+        const statusEl = document.getElementById("status-scan");
+        let jaLeu = false;
+
+        function tocarBip() {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(1050, ctx.currentTime);
+                gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.12);
+            } catch (e) {}
+        }
+
+        function enviarEanParaStreamlit(codigo) {
+            const docPai = window.parent.document;
+            const inputs = docPai.querySelectorAll('input[type="text"]');
+            let campoAlvo = null;
+
+            for (const inp of inputs) {
+                const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+                const aria = (inp.getAttribute("aria-label") || "").toLowerCase();
+                if (ph.includes("bipe aqui") || aria.includes("código de barras") || aria.includes("ean")) {
+                    campoAlvo = inp;
+                    break;
+                }
+            }
+
+            if (campoAlvo) {
+                const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                setter.call(campoAlvo, codigo);
+                campoAlvo.dispatchEvent(new Event("input", { bubbles: true }));
+                campoAlvo.dispatchEvent(new Event("change", { bubbles: true }));
+                campoAlvo.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+                campoAlvo.blur();
+            }
+        }
+
+        const html5QrCode = new Html5Qrcode("reader");
+        const config = {
+            fps: 15,
+            qrbox: { width: 270, height: 120 },
+            aspectRatio: 1.5,
+            formatsToSupport: [
+                Html5QrcodeSupportedFormats.EAN_13,
+                Html5QrcodeSupportedFormats.EAN_8,
+                Html5QrcodeSupportedFormats.UPC_A,
+                Html5QrcodeSupportedFormats.UPC_E,
+                Html5QrcodeSupportedFormats.CODE_128
+            ]
+        };
+
+        html5QrCode.start({ facingMode: "environment" }, config, (decodedText) => {
+            if (jaLeu) return;
+            jaLeu = true;
+            tocarBip();
+            statusEl.style.color = "#34D399";
+            statusEl.innerText = "✅ Código lido: " + decodedText;
+            html5QrCode.stop().catch(() => {});
+            enviarEanParaStreamlit(decodedText);
+        }).then(() => {
+            statusEl.style.color = "#60A5FA";
+            statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
+        }).catch((err) => {
+            statusEl.style.color = "#F87171";
+            statusEl.innerText = "⚠️ Não foi possível abrir a câmera automática. Verifique a permissão do navegador.";
+        });
+    </script>
+    """
+    components.html(html_scanner, height=330)
 
 # --- 1. LOGIN MULTI-LOJAS E MATRIZ / REDE ---
 def buscar_rede_por_codigo(codigo):
@@ -625,28 +709,13 @@ def buscar_produto_por_ean(ean):
 
     return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0}
 
-def decodificar_ean_com_melhoria(imagem_pil):
-    codigos = ler_codigo_barras(imagem_pil)
-    if codigos:
-        return codigos
-
-    cinza = ImageOps.grayscale(imagem_pil)
-    cinza = ImageEnhance.Contrast(cinza).enhance(1.8)
-    cinza = ImageEnhance.Sharpness(cinza).enhance(2.0)
-    codigos = ler_codigo_barras(cinza)
-    if codigos:
-        return codigos
-
-    w, h = cinza.size
-    recorte = cinza.crop((int(w * 0.15), int(h * 0.20), int(w * 0.85), int(h * 0.80)))
-    return ler_codigo_barras(recorte)
-
 def on_ean_digitado_ou_bipado():
     ean_lido = str(st.session_state.get("cad_ean") or "").strip()
     if not ean_lido or ean_lido == st.session_state.get("ultimo_ean_buscado"):
         return
 
     st.session_state["ultimo_ean_buscado"] = ean_lido
+    st.session_state["scanner_ativo"] = False
     info = buscar_produto_por_ean(ean_lido)
     if info["nome"]:
         st.session_state["cad_nome"] = info["nome"]
@@ -657,7 +726,7 @@ def on_ean_digitado_ou_bipado():
         st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
     else:
         st.session_state["cad_nome"] = ""
-        st.toast("EAN bipado! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
+        st.toast("EAN lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
 
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
     ean_limpo = str(ean).strip() if ean else ""
@@ -697,7 +766,7 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
         lote=lote_limpo,
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
-        motivo="Entrada manual / câmera / leitor",
+        motivo="Entrada manual / leitor ao vivo",
         detalhes=f"Validade: {validade.strftime('%d/%m/%Y')}",
     )
 
@@ -1159,12 +1228,12 @@ else:
 titulo_expander = (
     "➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)"
     if PODE_IMPORTAR_LOTE
-    else "➕ Cadastrar Novo Produto (Leitor, Câmera ou Manual)"
+    else "➕ Cadastrar Novo Produto (Leitor ao Vivo ou Manual)"
 )
 
 with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
     if PODE_IMPORTAR_LOTE:
-        aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Leitor EAN", "📥 Importar Nota Fiscal (XML) ou Planilha"])
+        aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Leitor ao Vivo", "📥 Importar Nota Fiscal (XML) ou Planilha"])
     else:
         aba_unit = st.container()
         aba_lote = None
@@ -1173,8 +1242,8 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
         col_ean_usb, col_cam_btn = st.columns([2.2, 1.8])
         with col_ean_usb:
             ean = st.text_input(
-                "📟 Código de Barras / EAN (Leitor USB/Bluetooth ou digite e dê Enter):",
-                placeholder="Bipe aqui com o leitor ou digite o EAN...",
+                "📟 Código de Barras / EAN (Leitor ao vivo, USB ou digite):",
+                placeholder="Bipe aqui ou abra o leitor ao vivo...",
                 key="cad_ean",
                 on_change=on_ean_digitado_ou_bipado,
             )
@@ -1182,39 +1251,13 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
         with col_cam_btn:
             st.write("")
             st.write("")
-            if CAMERA_DISPONIVEL:
-                label_cam = "Fechar Câmera" if st.session_state["scanner_ativo"] else "📷 Ler pela Câmera do Celular"
-                if st.button(label_cam, use_container_width=True):
-                    st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
-                    st.rerun()
+            label_cam = "⏹️ Fechar Leitor ao Vivo" if st.session_state["scanner_ativo"] else "📷 Abrir Leitor ao Vivo"
+            if st.button(label_cam, use_container_width=True, type="secondary" if st.session_state["scanner_ativo"] else "primary"):
+                st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
+                st.rerun()
 
-        if CAMERA_DISPONIVEL and st.session_state["scanner_ativo"]:
-            st.caption("Dica: mantenha o produto a cerca de 12–18 cm da câmera para evitar desfocar e centralize o código.")
-            foto_codigo = st.camera_input("Aponte para o código de barras e tire a foto")
-            if foto_codigo is not None:
-                imagem = Image.open(foto_codigo)
-                codigos = decodificar_ean_com_melhoria(imagem)
-                if codigos:
-                    ean_lido = codigos[0].data.decode("utf-8").strip()
-                    st.session_state["cad_ean"] = ean_lido
-                    st.session_state["scanner_ativo"] = False
-                    st.session_state["ultimo_ean_buscado"] = ean_lido
-
-                    with st.spinner(f"Buscando produto {ean_lido}..."):
-                        info = buscar_produto_por_ean(ean_lido)
-                        if info["nome"]:
-                            st.session_state["cad_nome"] = info["nome"]
-                            if info["preco_custo"] > 0:
-                                st.session_state["cad_custo"] = info["preco_custo"]
-                            if info["preco_venda"] > 0:
-                                st.session_state["cad_venda"] = info["preco_venda"]
-                            st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
-                        else:
-                            st.session_state["cad_nome"] = ""
-                            st.toast("Código lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
-                    st.rerun()
-                else:
-                    st.warning("Não consegui ler o código de barras. Tente afastar um pouco (12–18 cm) e evitar brilho direto na embalagem.")
+        if st.session_state["scanner_ativo"]:
+            renderizar_leitor_ao_vivo()
 
         with st.form("form_cadastro", clear_on_submit=False):
             if PODE_VER_CUSTOS:
