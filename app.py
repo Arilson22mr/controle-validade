@@ -185,7 +185,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
         pdf.set_xy(inner_x, faixa_y + 2.5)
         pdf.cell(inner_w, 10.0, _texto_latin1("PROMOÇÃO"), align="C")
 
-        # 2. Selo amarelo alinhado à direita: XX% OFF (exibe se desconto > 0)
+        # 2. Selo amarelo alinhado à direita: XX% OFF
         selo_h = 10.5
         selo_y = faixa_y + faixa_h + 3.0
         desconto_pct = int(round(float(item.get("Desconto_Pct") or 0)))
@@ -231,7 +231,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
             pdf.set_line_width(0.45)
             pdf.line(cx_de - largura_txt_de / 2.0 - 1.0, de_y + 3.3, cx_de + largura_txt_de / 2.0 + 1.0, de_y + 3.3)
 
-        # 5. Preço POR grande em vermelho (sem rodapé inferior)
+        # 5. Preço POR grande em vermelho
         texto_por = f"POR R$ {preco_por:,.2f}".replace(".", ",") if preco_por > 0 else "OFERTA"
         por_y = y0 + 63.0
         pdf.set_text_color(217, 30, 24)
@@ -654,6 +654,7 @@ PODE_IMPORTAR_LOTE = CARGO in ("admin", "gerente")
 PODE_EDITAR = CARGO in ("admin", "gerente")
 PODE_ENVIAR_TELEGRAM = CARGO in ("admin", "gerente")
 PODE_GERENCIAR_EQUIPE = CARGO == "admin"
+PODE_EXCLUIR_AUDITORIA = CARGO == "admin"
 
 LABELS_CARGO = {
     "admin": "👑 Admin / Dono",
@@ -692,6 +693,21 @@ def listar_auditoria(limite=1500):
         return res.data or []
     except Exception:
         return []
+
+def excluir_registros_auditoria(ids_registros=None, limpar_tudo=False):
+    if not PODE_EXCLUIR_AUDITORIA:
+        return False, "Apenas administradores podem excluir registros do histórico."
+    try:
+        if limpar_tudo:
+            supabase.table("auditoria_estoque").delete().eq("loja_id", LOJA_ID).execute()
+            return True, "Todo o histórico e auditoria desta loja foram excluídos."
+        if ids_registros:
+            ids_limpos = [int(i) for i in ids_registros]
+            supabase.table("auditoria_estoque").delete().eq("loja_id", LOJA_ID).in_("id", ids_limpos).execute()
+            return True, f"{len(ids_limpos)} registro(s) excluído(s) do histórico."
+        return False, "Nenhum registro selecionado para exclusão."
+    except Exception as err:
+        return False, f"Erro ao excluir registros (verifique permissão DELETE no Supabase): {err}"
 
 # --- 3. SUGESTÃO AUTOMÁTICA DE DESCONTO E ETIQUETA ---
 def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrado=None):
@@ -2059,7 +2075,6 @@ if nomes_abas:
 
                 st.divider()
 
-                # Gráfico comparativo mês a mês
                 st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas)**")
                 baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
                 if not baixas_todas.empty:
@@ -2079,7 +2094,6 @@ if nomes_abas:
                 else:
                     st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
 
-                # Rankings do mês selecionado
                 col_rk1, col_rk2 = st.columns(2)
                 with col_rk1:
                     st.markdown(f"**🔴 Maiores Perdas em {mapa_meses[mes_escolhido]}**")
@@ -2144,7 +2158,7 @@ if nomes_abas:
             else:
                 st.info("Ainda não há movimentações registradas para gerar o relatório mensal.")
 
-        # --- ABA: HISTÓRICO & AUDITORIA ---
+        # --- ABA: HISTÓRICO & AUDITORIA (EXCLUSÃO APENAS ADMIN) ---
         with abas_rodape[idx_aba]:
             idx_aba += 1
             if logs_auditoria:
@@ -2166,6 +2180,64 @@ if nomes_abas:
                     hide_index=True,
                     column_config={"Valor (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
                 )
+
+                if PODE_EXCLUIR_AUDITORIA and "id" in df_logs.columns:
+                    with st.expander("🗑️ Gerenciar / Excluir Registros do Histórico (Exclusivo Admin)"):
+                        st.warning("⚠️ Atenção: a exclusão remove definitivamente os registros selecionados e recalcula os indicadores financeiros e o relatório mensal.")
+
+                        aba_del_sel, aba_del_tudo = st.tabs([
+                            "🎯 Excluir Registros Específicos",
+                            "🧹 Limpar Todo o Histórico da Loja",
+                        ])
+
+                        with aba_del_sel:
+                            mapa_logs_del = {
+                                f"#{row_l['id']} • {row_l['Data/Hora']} | {row_l['acao']} | {row_l['produto_nome']} (Qtd: {row_l['quantidade']} | R$ {float(row_l['valor_total'] or 0):,.2f})": int(row_l["id"])
+                                for _, row_l in df_logs.iterrows()
+                            }
+                            selecionados_del_lbl = st.multiselect(
+                                "Selecione os registros que deseja excluir:",
+                                list(mapa_logs_del.keys()),
+                                key="multi_del_auditoria",
+                            )
+                            confirma_sel_del = st.checkbox(
+                                "Confirmo que desejo excluir permanentemente os registros selecionados.",
+                                key="chk_confirma_del_sel",
+                            )
+                            if st.button(
+                                f"🗑️ Excluir {len(selecionados_del_lbl)} Registro(s) Selecionado(s)",
+                                type="primary",
+                                disabled=not (selecionados_del_lbl and confirma_sel_del),
+                                key="btn_exec_del_sel",
+                            ):
+                                ids_alvo = [mapa_logs_del[lbl] for lbl in selecionados_del_lbl]
+                                ok_del, msg_del = excluir_registros_auditoria(ids_registros=ids_alvo)
+                                if ok_del:
+                                    st.toast(msg_del, icon="🗑️")
+                                    st.success(msg_del)
+                                    st.rerun()
+                                else:
+                                    st.error(msg_del)
+
+                        with aba_del_tudo:
+                            st.caption(f"Isso removerá todos os **{len(df_logs)}** registro(s) de auditoria da loja **{loja['nome_loja']}**.")
+                            confirma_tudo_del = st.checkbox(
+                                "Confirmo que desejo apagar TODO o histórico e auditoria desta loja.",
+                                key="chk_confirma_del_tudo",
+                            )
+                            if st.button(
+                                "🧹 Apagar Todo o Histórico",
+                                type="primary",
+                                disabled=not confirma_tudo_del,
+                                key="btn_exec_del_tudo",
+                            ):
+                                ok_del, msg_del = excluir_registros_auditoria(limpar_tudo=True)
+                                if ok_del:
+                                    st.toast(msg_del, icon="🗑️")
+                                    st.success(msg_del)
+                                    st.rerun()
+                                else:
+                                    st.error(msg_del)
             else:
                 st.info("Ainda não há movimentações registradas na auditoria desta loja.")
 
