@@ -31,7 +31,7 @@ def obter_senha_super_admin():
     except Exception:
         return "adminvp2026"
 
-# --- HELPERS DE ASSINATURA / VENCIMENTO SAAS ---
+# --- HELPERS DE ASSINATURA / VENCIMENTO SAAS (ACESSO COMPLETO ÚNICO) ---
 DIAS_TOLERANCIA_ASSINATURA = 3
 
 def avaliar_status_assinatura(registro):
@@ -359,7 +359,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
             return None, "Código da Rede não encontrado."
         liberado_rede, status_rede_txt, _, _ = avaliar_status_assinatura(rede_obj)
         if not liberado_rede:
-            return None, f"Acesso desta rede está bloqueado ({status_rede_txt}). Regularize sua assinatura."
+            return None, f"Acesso desta rede está bloqueado ({status_rede_txt}). Regularize sua mensalidade."
         if str(rede_obj.get("senha_matriz") or "").strip() != senha:
             return None, "Senha da Matriz incorreta."
 
@@ -389,7 +389,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
 
     liberado_loja, status_loja_txt, _, _ = avaliar_status_assinatura(loja_obj)
     if not liberado_loja:
-        return None, f"Acesso desta loja está bloqueado ({status_loja_txt}). Regularize sua assinatura."
+        return None, f"Acesso desta loja está bloqueado ({status_loja_txt}). Regularize sua mensalidade."
 
     loja_id = loja_obj["id"]
 
@@ -489,10 +489,10 @@ def verificar_login():
                         st.error(erro_msg)
 
         with aba_sa:
-            st.caption("Área exclusiva do proprietário do ValidadePro para gerenciar clientes, planos, vencimentos e bloqueios.")
+            st.caption("Área exclusiva do proprietário do ValidadePro para gerenciar clientes, mensalidades e bloqueios.")
             with st.form("form_login_super_admin"):
                 senha_sa = st.text_input("Senha Mestra Super-Admin:", type="password")
-                if st.form_submit_button("Acessar Gestão SaaS", use_container_width=True, type="primary"):
+                if st.form_submit_button("Acessar Gestão de Clientes", use_container_width=True, type="primary"):
                     sessao_obj, erro_msg = autenticar_acesso("SUPERADMIN", senha_sa, modo="super_admin")
                     if sessao_obj:
                         st.session_state["sessao_vp"] = sessao_obj
@@ -510,19 +510,19 @@ if not verificar_login():
 sessao_atual = st.session_state["sessao_vp"]
 
 # ==============================================================================
-# PAINEL DE ASSINATURAS & GESTÃO SAAS (SUPER-ADMIN)
+# PAINEL DE MENSALIDADES & GESTÃO DE CLIENTES (SUPER-ADMIN — ACESSO COMPLETO ÚNICO)
 # ==============================================================================
 def _executar_insert_com_fallback_saas(tabela, dados_completos, campos_opcionais):
     try:
         supabase.table(tabela).insert(dados_completos).execute()
         return True, None
-    except Exception as err:
+    except Exception:
         dados_enxutos = dict(dados_completos)
         for campo in campos_opcionais:
             dados_enxutos.pop(campo, None)
         try:
             supabase.table(tabela).insert(dados_enxutos).execute()
-            return True, "Salvo sem colunas de assinatura (rode o SQL de atualização no Supabase para ativar vencimento/valor)."
+            return True, "Salvo sem colunas de mensalidade (rode o SQL de atualização no Supabase para ativar vencimento/valor)."
         except Exception as err2:
             return False, str(err2)
 
@@ -536,14 +536,14 @@ def _executar_update_com_fallback_saas(tabela, reg_id, dados_completos, campos_o
             dados_enxutos.pop(campo, None)
         try:
             supabase.table(tabela).update(dados_enxutos).eq("id", reg_id).execute()
-            return True, "Atualizado sem colunas de assinatura (rode o SQL de atualização no Supabase)."
+            return True, "Atualizado sem colunas de mensalidade (rode o SQL de atualização no Supabase)."
         except Exception as err2:
             return False, str(err2)
 
 def renderizar_painel_super_admin(sessao):
     col_t, col_s = st.columns([5, 1])
-    col_t.title("👑 ValidadePro — Gestão SaaS & Assinaturas")
-    col_t.caption("Painel Super-Admin • Controle de Lojas, Redes, Mensalidades (MRR) e Bloqueios Automáticos")
+    col_t.title("👑 ValidadePro — Gestão de Clientes & Mensalidades")
+    col_t.caption("Painel Super-Admin • Acesso Completo Liberado para Todos os Clientes • Controle de Mensalidades e Bloqueios")
 
     if col_s.button("Sair 🔒", use_container_width=True):
         st.session_state["sessao_vp"] = None
@@ -601,10 +601,9 @@ def renderizar_painel_super_admin(sessao):
             "Código": lj.get("codigo_loja") or str(lj["id"]),
             "Loja": lj["nome_loja"],
             "Rede / Matriz": mapa_redes_nome.get(lj.get("rede_id"), "Avulsa"),
-            "Plano": lj.get("plano") or "Pro",
             "Mensalidade (R$)": val_mensal,
             "Vencimento": d_venc.strftime("%d/%m/%Y") if d_venc else "—",
-            "Status Assinatura": status_txt,
+            "Status Acesso": status_txt,
             "Equipe": contagem_usr_loja.get(lj["id"], 0),
             "Lotes Ativos": contagem_prod_loja.get(lj["id"], 0),
         })
@@ -627,10 +626,9 @@ def renderizar_painel_super_admin(sessao):
             "Código Rede": rd.get("codigo_rede") or str(rd["id"]),
             "Nome da Rede": rd["nome_rede"],
             "Filiais": qtd_filiais_r,
-            "Plano": rd.get("plano") or "Enterprise Rede",
             "Mensalidade (R$)": val_mensal_r,
             "Vencimento": d_venc_r.strftime("%d/%m/%Y") if d_venc_r else "—",
-            "Status Assinatura": status_r_txt,
+            "Status Acesso": status_r_txt,
         })
 
     mrr_total = mrr_lojas + mrr_redes
@@ -638,7 +636,7 @@ def renderizar_painel_super_admin(sessao):
     k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("🏪 Lojas Ativas", f"{lojas_ativas} / {len(todas_lojas)}")
     k2.metric("🏢 Redes Ativas", f"{redes_ativas} / {len(todas_redes)}")
-    k3.metric("💰 MRR Estimado", f"R$ {mrr_total:,.2f}")
+    k3.metric("💰 Receita Mensal", f"R$ {mrr_total:,.2f}")
     k4.metric("⚠️ Vencidas / ≤ 5 dias", lojas_vencidas_ou_alertas)
     k5.metric("👥 Usuários Totais", len(todos_usuarios))
 
@@ -647,7 +645,7 @@ def renderizar_painel_super_admin(sessao):
     aba_sa_lojas, aba_sa_redes, aba_sa_novo = st.tabs([
         "🏪 Gerenciar Lojas Clientes",
         "🏢 Gerenciar Redes / Matrizes",
-        "➕ Criar Nova Loja ou Rede (1 Clique)",
+        "➕ Cadastrar Nova Loja ou Rede",
     ])
 
     # --- ABA 1: GERENCIAR LOJAS ---
@@ -689,7 +687,7 @@ def renderizar_painel_super_admin(sessao):
                     ["vencimento_assinatura"],
                 )
                 if ok_up:
-                    st.toast(f"Assinatura de {loja_alvo['nome_loja']} renovada até {novo_venc}!", icon="💳")
+                    st.toast(f"Acesso de {loja_alvo['nome_loja']} renovado até {novo_venc}!", icon="💳")
                     if aviso_up:
                         st.warning(aviso_up)
                     st.rerun()
@@ -735,7 +733,7 @@ def renderizar_painel_super_admin(sessao):
                 ed_senha_lj = e3.text_input("Senha Admin da Loja *", value=str(loja_alvo.get("senha") or ""))
                 ed_tg_lj = e4.text_input("Telegram Chat ID", value=str(loja_alvo.get("telegram_chat_id") or ""))
 
-                e5, e6, e7, e8 = st.columns([2.0, 1.4, 1.4, 1.6])
+                e5, e6, e7 = st.columns([2.4, 1.8, 1.8])
                 opcoes_rede_vinculo = {"Sem Rede (Loja Avulsa)": None}
                 for rd in todas_redes:
                     opcoes_rede_vinculo[f"{rd['nome_rede']} (ID {rd['id']})"] = rd["id"]
@@ -747,10 +745,7 @@ def renderizar_painel_super_admin(sessao):
                         break
                 ed_rede_lbl = e5.selectbox("Rede / Matriz vinculada", list(opcoes_rede_vinculo.keys()), index=idx_rede_atual)
 
-                planos_lista = ["Essencial", "Pro", "Enterprise"]
-                plano_atual_lj = loja_alvo.get("plano") if loja_alvo.get("plano") in planos_lista else "Pro"
-                ed_plano_lj = e6.selectbox("Plano", planos_lista, index=planos_lista.index(plano_atual_lj))
-                ed_valor_lj = e7.number_input("Mensalidade (R$)", min_value=0.0, value=float(loja_alvo.get("valor_mensal") or 99.90), step=10.0, format="%.2f")
+                ed_valor_lj = e6.number_input("Mensalidade (R$)", min_value=0.0, value=float(loja_alvo.get("valor_mensal") or 99.90), step=10.0, format="%.2f")
 
                 venc_padrao_ed = date.today() + timedelta(days=30)
                 if loja_alvo.get("vencimento_assinatura"):
@@ -758,7 +753,7 @@ def renderizar_painel_super_admin(sessao):
                         venc_padrao_ed = datetime.strptime(str(loja_alvo["vencimento_assinatura"])[:10], "%Y-%m-%d").date()
                     except Exception:
                         pass
-                ed_venc_lj = e8.date_input("Vencimento Assinatura", value=venc_padrao_ed)
+                ed_venc_lj = e7.date_input("Vencimento Mensalidade", value=venc_padrao_ed)
 
                 if st.form_submit_button("💾 Salvar Alterações da Loja", type="primary"):
                     if ed_nome_lj.strip() and ed_cod_lj.strip() and ed_senha_lj.strip():
@@ -768,7 +763,6 @@ def renderizar_painel_super_admin(sessao):
                             "senha": ed_senha_lj.strip(),
                             "telegram_chat_id": ed_tg_lj.strip() or None,
                             "rede_id": opcoes_rede_vinculo[ed_rede_lbl],
-                            "plano": ed_plano_lj,
                             "valor_mensal": float(ed_valor_lj),
                             "vencimento_assinatura": ed_venc_lj.strftime("%Y-%m-%d"),
                         }
@@ -776,7 +770,7 @@ def renderizar_painel_super_admin(sessao):
                             "lojas",
                             id_lj,
                             payload_up,
-                            ["plano", "valor_mensal", "vencimento_assinatura"],
+                            ["valor_mensal", "vencimento_assinatura"],
                         )
                         if ok_up:
                             st.success("Dados da loja atualizados!")
@@ -828,7 +822,7 @@ def renderizar_painel_super_admin(sessao):
                     ["vencimento_assinatura"],
                 )
                 if ok_up:
-                    st.toast(f"Assinatura da rede {rede_alvo['nome_rede']} renovada até {novo_venc_r}!", icon="💳")
+                    st.toast(f"Acesso da rede {rede_alvo['nome_rede']} renovado até {novo_venc_r}!", icon="💳")
                     if aviso_up:
                         st.warning(aviso_up)
                     st.rerun()
@@ -855,21 +849,18 @@ def renderizar_painel_super_admin(sessao):
                 st.rerun()
 
             with st.form(f"form_sa_editar_rede_{id_rd}"):
-                rc1, rc2, rc3 = st.columns([2.5, 1.5, 1.5])
+                rc1, rc2, rc3, rc4, rc5 = st.columns([2.4, 1.4, 1.4, 1.5, 1.5])
                 ed_nome_rd = rc1.text_input("Nome da Rede *", value=rede_alvo["nome_rede"])
                 ed_cod_rd = rc2.text_input("Código da Rede *", value=str(rede_alvo.get("codigo_rede") or rede_alvo["id"]))
                 ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
-
-                rc4, rc5, rc6 = st.columns([2, 1.5, 1.5])
-                ed_plano_rd = rc4.text_input("Plano", value=str(rede_alvo.get("plano") or "Enterprise Rede"))
-                ed_valor_rd = rc5.number_input("Mensalidade Rede (R$)", min_value=0.0, value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0, format="%.2f")
+                ed_valor_rd = rc4.number_input("Mensalidade Rede (R$)", min_value=0.0, value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0, format="%.2f")
                 venc_r_ed = date.today() + timedelta(days=30)
                 if rede_alvo.get("vencimento_assinatura"):
                     try:
                         venc_r_ed = datetime.strptime(str(rede_alvo["vencimento_assinatura"])[:10], "%Y-%m-%d").date()
                     except Exception:
                         pass
-                ed_venc_rd = rc6.date_input("Vencimento Rede", value=venc_r_ed)
+                ed_venc_rd = rc5.date_input("Vencimento Rede", value=venc_r_ed)
 
                 if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary"):
                     if ed_nome_rd.strip() and ed_cod_rd.strip() and ed_senha_rd.strip():
@@ -877,7 +868,6 @@ def renderizar_painel_super_admin(sessao):
                             "nome_rede": ed_nome_rd.strip(),
                             "codigo_rede": ed_cod_rd.strip(),
                             "senha_matriz": ed_senha_rd.strip(),
-                            "plano": ed_plano_rd.strip() or "Enterprise Rede",
                             "valor_mensal": float(ed_valor_rd),
                             "vencimento_assinatura": ed_venc_rd.strftime("%Y-%m-%d"),
                         }
@@ -885,7 +875,7 @@ def renderizar_painel_super_admin(sessao):
                             "redes",
                             id_rd,
                             payload_rd,
-                            ["plano", "valor_mensal", "vencimento_assinatura"],
+                            ["valor_mensal", "vencimento_assinatura"],
                         )
                         if ok_up:
                             st.success("Dados da rede atualizados!")
@@ -899,8 +889,9 @@ def renderizar_painel_super_admin(sessao):
         else:
             st.info("Nenhuma rede cadastrada ainda.")
 
-    # --- ABA 3: CRIAR NOVA LOJA OU REDE ---
+    # --- ABA 3: CADASTRAR NOVA LOJA OU REDE ---
     with aba_sa_novo:
+        st.info("✅ **Acesso Único Completo:** todas as lojas e redes cadastradas já recebem 100% das funcionalidades liberadas automaticamente.")
         col_novo_lj, col_novo_rd = st.columns(2)
 
         with col_novo_lj:
@@ -916,9 +907,8 @@ def renderizar_painel_super_admin(sessao):
                     opcoes_rd_novo[f"{rd['nome_rede']} (ID {rd['id']})"] = rd["id"]
                 nl_rede_lbl = st.selectbox("Vincular a uma Rede (opcional):", list(opcoes_rd_novo.keys()))
 
-                c_pl, c_vl, c_vc = st.columns(3)
-                nl_plano = c_pl.selectbox("Plano", ["Essencial", "Pro", "Enterprise"], index=1)
-                nl_valor = c_vl.number_input("Mensalidade (R$)", min_value=0.0, value=99.90, step=10.0, format="%.2f")
+                c_vl, c_vc = st.columns(2)
+                nl_valor = c_vl.number_input("Valor Mensalidade (R$)", min_value=0.0, value=99.90, step=10.0, format="%.2f")
                 nl_venc = c_vc.date_input("1º Vencimento", value=date.today() + timedelta(days=30))
 
                 if st.form_submit_button("➕ Criar Loja Agora", type="primary", use_container_width=True):
@@ -930,17 +920,16 @@ def renderizar_painel_super_admin(sessao):
                             "telegram_chat_id": nl_tg.strip() or None,
                             "rede_id": opcoes_rd_novo[nl_rede_lbl],
                             "ativo": True,
-                            "plano": nl_plano,
                             "valor_mensal": float(nl_valor),
                             "vencimento_assinatura": nl_venc.strftime("%Y-%m-%d"),
                         }
                         ok_ins, aviso_ins = _executar_insert_com_fallback_saas(
                             "lojas",
                             novo_payload_lj,
-                            ["plano", "valor_mensal", "vencimento_assinatura"],
+                            ["valor_mensal", "vencimento_assinatura"],
                         )
                         if ok_ins:
-                            st.success(f"Loja '{nl_nome}' criada com sucesso! Login: `{nl_cod}`")
+                            st.success(f"Loja '{nl_nome}' criada com acesso completo! Login: `{nl_cod}`")
                             if aviso_ins:
                                 st.warning(aviso_ins)
                             st.rerun()
@@ -956,9 +945,8 @@ def renderizar_painel_super_admin(sessao):
                 nr_cod = st.text_input("Código de Login da Rede *", placeholder="Ex: supercenter")
                 nr_senha = st.text_input("Senha da Matriz *", placeholder="Ex: matriz2026")
 
-                r_pl, r_vl, r_vc = st.columns(3)
-                nr_plano = r_pl.text_input("Plano", value="Enterprise Rede")
-                nr_valor = r_vl.number_input("Mensalidade (R$)", min_value=0.0, value=299.90, step=25.0, format="%.2f")
+                r_vl, r_vc = st.columns(2)
+                nr_valor = r_vl.number_input("Valor Mensalidade (R$)", min_value=0.0, value=299.90, step=25.0, format="%.2f")
                 nr_venc = r_vc.date_input("1º Vencimento", value=date.today() + timedelta(days=30), key="nr_venc_dt")
 
                 if st.form_submit_button("➕ Criar Rede Agora", type="primary", use_container_width=True):
@@ -968,14 +956,13 @@ def renderizar_painel_super_admin(sessao):
                             "codigo_rede": nr_cod.strip(),
                             "senha_matriz": nr_senha.strip(),
                             "ativo": True,
-                            "plano": nr_plano.strip() or "Enterprise Rede",
                             "valor_mensal": float(nr_valor),
                             "vencimento_assinatura": nr_venc.strftime("%Y-%m-%d"),
                         }
                         ok_ins, aviso_ins = _executar_insert_com_fallback_saas(
                             "redes",
                             novo_payload_rd,
-                            ["plano", "valor_mensal", "vencimento_assinatura"],
+                            ["valor_mensal", "vencimento_assinatura"],
                         )
                         if ok_ins:
                             st.success(f"Rede '{nr_nome}' criada! Depois vincule as filiais na aba 'Gerenciar Lojas'.")
