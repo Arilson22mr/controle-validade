@@ -156,7 +156,6 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
         pos_na_pagina = idx % por_pagina
         if pos_na_pagina == 0:
             pdf.add_page()
-            # Linhas tracejadas de corte (grade 2x3)
             for c in range(colunas + 1):
                 gx = margem_x + c * largura_celula
                 _desenhar_linha_tracejada(pdf, gx, margem_y, gx, altura_pagina - margem_y)
@@ -186,18 +185,21 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
         pdf.set_xy(inner_x, faixa_y + 2.5)
         pdf.cell(inner_w, 10.0, _texto_latin1("PROMOÇÃO"), align="C")
 
-        # 2. Selo amarelo alinhado à direita: XX% OFF
-        selo_w = 34.0
+        # 2. Selo amarelo alinhado à direita: XX% OFF (exibe se desconto > 0)
         selo_h = 10.5
-        selo_x = inner_x + inner_w - selo_w
         selo_y = faixa_y + faixa_h + 3.0
-        pdf.set_fill_color(250, 204, 21)
-        pdf.rect(selo_x, selo_y, selo_w, selo_h, style="F")
+        desconto_pct = int(round(float(item.get("Desconto_Pct") or 0)))
 
-        pdf.set_text_color(17, 24, 39)
-        pdf.set_font("Helvetica", "B", 13)
-        pdf.set_xy(selo_x, selo_y + 1.5)
-        pdf.cell(selo_w, 7.5, _texto_latin1(f"{int(item['Desconto_Pct'])}% OFF"), align="C")
+        if desconto_pct > 0:
+            selo_w = 34.0
+            selo_x = inner_x + inner_w - selo_w
+            pdf.set_fill_color(250, 204, 21)
+            pdf.rect(selo_x, selo_y, selo_w, selo_h, style="F")
+
+            pdf.set_text_color(17, 24, 39)
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_xy(selo_x, selo_y + 1.5)
+            pdf.cell(selo_w, 7.5, _texto_latin1(f"{desconto_pct}% OFF"), align="C")
 
         # 3. Nome do produto em destaque
         nome_prod = str(item["Produto"]).strip().upper()
@@ -216,7 +218,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
         preco_por = float(item.get("Preco_Por") or 0.0)
 
         de_y = y0 + 53.0
-        if preco_de > 0:
+        if preco_de > 0 and preco_de > preco_por:
             texto_de = f"DE R$ {preco_de:,.2f}".replace(".", ",")
             pdf.set_text_color(107, 114, 128)
             pdf.set_font("Helvetica", "B", 13)
@@ -1809,43 +1811,64 @@ if dados_processados:
         }
     )
 
-    itens_promocao = df[(df["Desconto_Pct"] > 0) & (df["Preco_Por"] > 0)]
+    itens_promocao = df[df["Desconto_Pct"] > 0]
     if not itens_promocao.empty:
         with st.expander("🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3)", expanded=False):
-            st.caption("Layout limpo para gôndola: faixa vermelha **PROMOÇÃO**, selo amarelo **% OFF**, preço **DE / POR** e linhas tracejadas de corte (6 etiquetas por folha A4).")
+            st.caption("Edite os valores diretamente na tabela abaixo (**Preço DE**, **Preço POR**, **% OFF** ou **Cópias**) antes de baixar o PDF A4.")
 
-            mapa_etiquetas = {
-                f"{r['Produto']} — {r['Desconto_Pct']}% OFF (De R$ {r['Preco_De']:,.2f} por R$ {r['Preco_Por']:,.2f})": r.to_dict()
-                for _, r in itens_promocao.iterrows()
-            }
-            todas_chaves_etq = list(mapa_etiquetas.keys())
-
-            ce1, ce2 = st.columns([3, 1.2])
-            selecionar_todos_etq = ce1.checkbox("Selecionar todos os produtos em promoção", value=True, key="chk_todas_etq")
-            repeticoes_por_item = ce2.number_input(
-                "Cópias de cada item:",
-                min_value=1,
-                max_value=12,
-                value=1,
-                step=1,
-                help="Ex.: escolha 1 item e coloque 6 cópias para preencher uma folha A4 inteira com esse produto.",
+            recalcular_auto_pct = st.checkbox(
+                "Recalcular % OFF automaticamente ao alterar Preço DE ou Preço POR",
+                value=True,
+                key="chk_recalc_pct_etq",
             )
 
-            if selecionar_todos_etq:
-                escolhidos_etq = todas_chaves_etq
-            else:
-                escolhidos_etq = st.multiselect(
-                    "Escolha os produtos para imprimir:",
-                    todas_chaves_etq,
-                    default=todas_chaves_etq[:1],
-                    key="ms_etiquetas_a4",
-                )
+            linhas_iniciais_etq = []
+            for _, r in itens_promocao.iterrows():
+                linhas_iniciais_etq.append({
+                    "Imprimir": True,
+                    "Produto": r["Produto"],
+                    "Preco_De": float(r["Preco_De"]),
+                    "Preco_Por": float(r["Preco_Por"]),
+                    "Desconto_Pct": int(r["Desconto_Pct"]),
+                    "Cópias": 1,
+                })
 
-            if escolhidos_etq:
+            df_etq_base = pd.DataFrame(linhas_iniciais_etq)
+            df_etq_editado = st.data_editor(
+                df_etq_base,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Imprimir": st.column_config.CheckboxColumn("Imprimir?", default=True),
+                    "Produto": st.column_config.TextColumn("Nome na Etiqueta", required=True),
+                    "Preco_De": st.column_config.NumberColumn("Preço DE (R$)", min_value=0.0, step=0.10, format="R$ %.2f"),
+                    "Preco_Por": st.column_config.NumberColumn("Preço POR (R$)", min_value=0.0, step=0.10, format="R$ %.2f"),
+                    "Desconto_Pct": st.column_config.NumberColumn("% OFF", min_value=0, max_value=99, step=1, format="%d%%"),
+                    "Cópias": st.column_config.NumberColumn("Cópias", min_value=1, max_value=24, step=1),
+                },
+                key="editor_valores_etiquetas_a4",
+            )
+
+            itens_marcados_etq = df_etq_editado[df_etq_editado["Imprimir"] == True]
+            if not itens_marcados_etq.empty:
                 fila_impressao_etq = []
-                for chave_e in escolhidos_etq:
-                    for _ in range(int(repeticoes_por_item)):
-                        fila_impressao_etq.append(mapa_etiquetas[chave_e])
+                for _, row_e in itens_marcados_etq.iterrows():
+                    p_de = float(row_e["Preco_De"] or 0.0)
+                    p_por = float(row_e["Preco_Por"] or 0.0)
+                    pct_val = int(row_e["Desconto_Pct"] or 0)
+
+                    if recalcular_auto_pct and p_de > 0 and p_por > 0 and p_de > p_por:
+                        pct_val = int(round(((p_de - p_por) / p_de) * 100))
+
+                    qtd_copias = max(1, int(row_e["Cópias"] or 1))
+                    item_final_etq = {
+                        "Produto": str(row_e["Produto"]).strip() or "PRODUTO EM OFERTA",
+                        "Preco_De": p_de,
+                        "Preco_Por": p_por,
+                        "Desconto_Pct": pct_val,
+                    }
+                    for _ in range(qtd_copias):
+                        fila_impressao_etq.append(item_final_etq)
 
                 total_etq = len(fila_impressao_etq)
                 total_folhas = (total_etq + 5) // 6
@@ -1861,7 +1884,7 @@ if dados_processados:
                     use_container_width=True,
                 )
             else:
-                st.warning("Selecione pelo menos 1 produto para gerar o PDF das etiquetas.")
+                st.warning("Marque pelo menos 1 item na coluna 'Imprimir?' para gerar o PDF.")
 else:
     df = pd.DataFrame()
     st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto' acima para começar.")
