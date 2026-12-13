@@ -737,6 +737,9 @@ def on_consulta_gondola_alterada():
     if termo:
         st.session_state["scanner_consulta_ativo"] = False
 
+def on_edit_ean_alterado():
+    st.session_state["scanner_edit_ativo"] = False
+
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
     ean_limpo = str(ean).strip() if ean else ""
     lote_limpo = lote.strip() if lote else "-"
@@ -1008,8 +1011,9 @@ def ler_planilha_importacao(arquivo):
 
     return pd.DataFrame(linhas)
 
-def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None):
+def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None, ean=""):
     lote_limpo = lote.strip() if lote else "-"
+    ean_limpo = str(ean).strip() if ean else ""
     venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
     dados_update = {
         "nome": nome.strip(),
@@ -1018,13 +1022,29 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
         "preco_custo": float(preco_custo),
         "validade": validade.strftime("%Y-%m-%d"),
         "preco_venda": venda_val,
+        "ean": ean_limpo if ean_limpo else None,
     }
 
     try:
         supabase.table("produtos").update(dados_update).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
     except Exception:
-        dados_update.pop("preco_venda", None)
-        supabase.table("produtos").update(dados_update).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+        dados_sem_venda = dict(dados_update)
+        dados_sem_venda.pop("preco_venda", None)
+        try:
+            supabase.table("produtos").update(dados_sem_venda).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+        except Exception:
+            dados_basicos = dict(dados_sem_venda)
+            dados_basicos.pop("ean", None)
+            supabase.table("produtos").update(dados_basicos).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+
+    if ean_limpo:
+        try:
+            supabase.table("catalogo_ean").upsert({
+                "ean": ean_limpo,
+                "nome_produto": nome.strip()
+            }).execute()
+        except Exception:
+            pass
 
     registrar_auditoria(
         acao="EDICAO",
@@ -1033,7 +1053,7 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
         motivo="Alteração de cadastro",
-        detalhes=f"Venda: {venda_val:.2f} | Nova validade: {validade.strftime('%d/%m/%Y')}",
+        detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Nova validade: {validade.strftime('%d/%m/%Y')}",
     )
 
 def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
@@ -1685,6 +1705,9 @@ else:
 st.divider()
 
 # --- 11. OPERAÇÕES DE BAIXA, EDIÇÃO, AUDITORIA E EQUIPE (SEMPRE ACESSÍVEIS) ---
+st.session_state.setdefault("scanner_edit_ativo", False)
+st.session_state.setdefault("ultimo_id_editado", None)
+
 nomes_abas = []
 if not df.empty:
     nomes_abas.append("📤 Dar Baixa no Estoque")
@@ -1744,6 +1767,31 @@ if nomes_abas:
                 idx_aba += 1
                 item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
                 dados_item = opcoes_itens[item_escolhido_edit]
+                id_edit_atual = int(dados_item["ID"])
+
+                if st.session_state["ultimo_id_editado"] != id_edit_atual:
+                    st.session_state["ultimo_id_editado"] = id_edit_atual
+                    st.session_state["edit_ean_input"] = str(dados_item.get("EAN") or "").strip()
+                    st.session_state["scanner_edit_ativo"] = False
+
+                col_ee1, col_ee2 = st.columns([2.4, 1.6])
+                with col_ee1:
+                    novo_ean = st.text_input(
+                        "📟 Código de Barras / EAN:",
+                        placeholder="Editar EAN aqui ou bipar...",
+                        key="edit_ean_input",
+                        on_change=on_edit_ean_alterado,
+                    )
+                with col_ee2:
+                    st.write("")
+                    st.write("")
+                    lbl_cam_edit = "⏹️ Fechar Câmera" if st.session_state["scanner_edit_ativo"] else "📷 Bipar EAN"
+                    if st.button(lbl_cam_edit, key="btn_cam_edit", use_container_width=True, type="secondary" if st.session_state["scanner_edit_ativo"] else "primary"):
+                        st.session_state["scanner_edit_ativo"] = not st.session_state["scanner_edit_ativo"]
+                        st.rerun()
+
+                if st.session_state["scanner_edit_ativo"]:
+                    renderizar_leitor_ao_vivo(alvo_placeholder="editar ean aqui", widget_id="reader_edit")
 
                 with st.form("form_edicao"):
                     e1, e2, e3, e4, e5, e6 = st.columns([2.8, 1.8, 1, 1.3, 1.3, 1.8])
@@ -1757,15 +1805,16 @@ if nomes_abas:
                     if st.form_submit_button("✅ Salvar Alterações", type="primary"):
                         if novo_nome.strip():
                             atualizar_produto(
-                                int(dados_item["ID"]),
+                                id_edit_atual,
                                 novo_nome,
                                 novo_lote,
                                 nova_qtd,
                                 novo_custo,
                                 nova_validade,
                                 nova_venda if nova_venda > 0 else None,
+                                novo_ean,
                             )
-                            st.success("Produto atualizado e registrado na auditoria!")
+                            st.success("Produto e EAN atualizados com sucesso!")
                             st.rerun()
                         else:
                             st.error("O nome do produto não pode ficar em branco.")
