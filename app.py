@@ -1242,7 +1242,7 @@ else:
 
 st.divider()
 
-# --- 8.5. CONSULTADOR DE GÔNDOLA (ESTILO MAESTRO: PREÇO VAREJO + ESTOQUE & MOVIMENTAÇÃO) ---
+# --- 8.5. CONSULTADOR DE GÔNDOLA (PREÇO VAREJO + ESTOQUE & MOVIMENTAÇÃO + BAIXA RÁPIDA) ---
 st.session_state.setdefault("scanner_consulta_ativo", False)
 st.session_state.setdefault("limpar_consulta_gondola", False)
 
@@ -1276,7 +1276,7 @@ def log_corresponde_ao_produto(log, nome_prod, ean_prod):
         return True
     return False
 
-with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última Entrada)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
+with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última Entrada e Baixa Rápida)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
     col_q1, col_q2, col_q3 = st.columns([2.6, 1.3, 1.1])
     with col_q1:
         termo_consulta = st.text_input(
@@ -1371,7 +1371,11 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
             st.markdown(f"### 🏷️ {nome_prod_q}")
             st.caption(f"**Cód. reduzido:** `{cod_reduzido_q}`  •  **Cód. barras (EAN):** `{ean_prod_q}`")
 
-            aba_q_preco, aba_q_estoque = st.tabs(["💲 PREÇO", "📦 ESTOQUE E MOVIMENTAÇÃO"])
+            aba_q_preco, aba_q_estoque, aba_q_baixa = st.tabs([
+                "💲 PREÇO",
+                "📦 ESTOQUE E MOVIMENTAÇÃO",
+                "📤 BAIXA RÁPIDA",
+            ])
 
             with aba_q_preco:
                 c_p1, c_p2 = st.columns(2)
@@ -1411,6 +1415,53 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque e Última
                     st.caption(f"Lotes ativos deste produto ({len(lotes_ordenados)}):")
                     df_lotes_q = pd.DataFrame(lotes_ordenados)[["Status", "Lote", "Qtd", "Validade", "Dias Restantes"]]
                     st.dataframe(df_lotes_q, use_container_width=True, hide_index=True)
+
+            with aba_q_baixa:
+                with st.container(border=True):
+                    if len(lotes_ordenados) > 1:
+                        opcoes_lotes_q = {
+                            f"{x['Status']} • Lote: {x['Lote']} | Val: {x['Validade']} ({x['Dias Restantes']}d) | Qtd: {x['Qtd']}": x
+                            for x in lotes_ordenados
+                        }
+                        lote_escolhido_q_lbl = st.selectbox(
+                            "Lote para baixar (ordenado pelo vencimento mais próximo):",
+                            list(opcoes_lotes_q.keys()),
+                            key=f"sel_lote_baixa_q_{cod_reduzido_q}",
+                        )
+                        lote_alvo_q = opcoes_lotes_q[lote_escolhido_q_lbl]
+                    else:
+                        lote_alvo_q = lote_principal
+                        st.caption(
+                            f"Lote selecionado: **{lote_alvo_q['Lote']}** • Validade: **{lote_alvo_q['Validade']}** ({lote_alvo_q['Dias Restantes']}d) • Disponível: **{lote_alvo_q['Qtd']} und.**"
+                        )
+
+                    with st.form(f"form_baixa_rapida_q_{lote_alvo_q['ID']}"):
+                        bq1, bq2, bq3 = st.columns([1.1, 2.3, 2.4])
+                        qtd_baixa_q = bq1.number_input(
+                            "Qtd a baixar",
+                            min_value=1,
+                            max_value=int(lote_alvo_q["Qtd"]),
+                            value=1,
+                            step=1,
+                        )
+                        motivo_baixa_q = bq2.selectbox(
+                            "Motivo da baixa *",
+                            [
+                                "Vendido em Promoção (Prejuízo Evitado)",
+                                "Vendido (Preço Normal)",
+                                "Perda / Vencido / Descarte",
+                                "Ajuste de Inventário",
+                            ],
+                        )
+                        obs_baixa_q = bq3.text_input(
+                            "Observação (opcional)",
+                            placeholder="Ex: Baixa rápida na gôndola",
+                        )
+
+                        if st.form_submit_button("✅ Confirmar Baixa", type="primary", use_container_width=True):
+                            dar_baixa_produto(lote_alvo_q, qtd_baixa_q, motivo_baixa_q, obs_baixa_q)
+                            st.toast(f"Baixa de {qtd_baixa_q} un. registrada ({motivo_baixa_q})!", icon="✅")
+                            st.rerun()
         elif nome_catalogo_match:
             st.info(f"O código **{termo_limpo}** consta no catálogo como **{nome_catalogo_match}**, mas não há lotes ativos no estoque desta loja no momento.")
         else:
