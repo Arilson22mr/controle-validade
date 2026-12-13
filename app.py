@@ -3,6 +3,7 @@ import streamlit.components.v1 as components
 import pandas as pd
 import requests
 import xml.etree.ElementTree as ET
+from fpdf import FPDF
 from supabase import create_client
 from datetime import datetime, date, timedelta
 
@@ -115,6 +116,131 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
     </script>
     """
     components.html(html_scanner, height=330)
+
+# --- GERADOR DE ETIQUETAS PROMOCIONAIS EM PDF A4 (GRADE 2x3) ---
+def _texto_latin1(texto):
+    return str(texto or "").encode("latin-1", "replace").decode("latin-1")
+
+def _desenhar_linha_tracejada(pdf, x1, y1, x2, y2, traco=2.5, espaco=2.0):
+    pdf.set_draw_color(156, 163, 175)
+    pdf.set_line_width(0.35)
+    if abs(y1 - y2) < 0.01:
+        x = min(x1, x2)
+        fim = max(x1, x2)
+        while x < fim:
+            pdf.line(x, y1, min(x + traco, fim), y1)
+            x += traco + espaco
+    elif abs(x1 - x2) < 0.01:
+        y = min(y1, y2)
+        fim = max(y1, y2)
+        while y < fim:
+            pdf.line(x1, y, x1, min(y + traco, fim))
+            y += traco + espaco
+
+def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=False)
+
+    largura_pagina = 210.0
+    altura_pagina = 297.0
+    margem_x = 8.0
+    margem_y = 8.0
+    colunas = 2
+    linhas = 3
+    por_pagina = colunas * linhas
+
+    largura_celula = (largura_pagina - 2 * margem_x) / colunas
+    altura_celula = (altura_pagina - 2 * margem_y) / linhas
+
+    for idx, item in enumerate(lista_itens_etiqueta):
+        pos_na_pagina = idx % por_pagina
+        if pos_na_pagina == 0:
+            pdf.add_page()
+            # Linhas tracejadas de corte (grade 2x3)
+            for c in range(colunas + 1):
+                gx = margem_x + c * largura_celula
+                _desenhar_linha_tracejada(pdf, gx, margem_y, gx, altura_pagina - margem_y)
+            for r in range(linhas + 1):
+                gy = margem_y + r * altura_celula
+                _desenhar_linha_tracejada(pdf, margem_x, gy, largura_pagina - margem_x, gy)
+
+        col = pos_na_pagina % colunas
+        row = pos_na_pagina // colunas
+
+        x0 = margem_x + col * largura_celula
+        y0 = margem_y + row * altura_celula
+
+        pad_x = 4.5
+        pad_y = 4.5
+        inner_x = x0 + pad_x
+        inner_w = largura_celula - 2 * pad_x
+
+        # 1. Faixa vermelha superior: PROMOÇÃO
+        faixa_h = 15.0
+        faixa_y = y0 + pad_y
+        pdf.set_fill_color(217, 30, 24)
+        pdf.rect(inner_x, faixa_y, inner_w, faixa_h, style="F")
+
+        pdf.set_text_color(255, 255, 255)
+        pdf.set_font("Helvetica", "B", 19)
+        pdf.set_xy(inner_x, faixa_y + 2.5)
+        pdf.cell(inner_w, 10.0, _texto_latin1("PROMOÇÃO"), align="C")
+
+        # 2. Selo amarelo alinhado à direita: XX% OFF
+        selo_w = 34.0
+        selo_h = 10.5
+        selo_x = inner_x + inner_w - selo_w
+        selo_y = faixa_y + faixa_h + 3.0
+        pdf.set_fill_color(250, 204, 21)
+        pdf.rect(selo_x, selo_y, selo_w, selo_h, style="F")
+
+        pdf.set_text_color(17, 24, 39)
+        pdf.set_font("Helvetica", "B", 13)
+        pdf.set_xy(selo_x, selo_y + 1.5)
+        pdf.cell(selo_w, 7.5, _texto_latin1(f"{int(item['Desconto_Pct'])}% OFF"), align="C")
+
+        # 3. Nome do produto em destaque
+        nome_prod = str(item["Produto"]).strip().upper()
+        if len(nome_prod) > 44:
+            nome_prod = nome_prod[:41] + "..."
+        fonte_nome = 15 if len(nome_prod) <= 22 else 12.5
+
+        nome_y = selo_y + selo_h + 4.5
+        pdf.set_text_color(17, 24, 39)
+        pdf.set_font("Helvetica", "B", fonte_nome)
+        pdf.set_xy(inner_x, nome_y)
+        pdf.multi_cell(inner_w, 6.2, _texto_latin1(nome_prod), align="C")
+
+        # 4. Preço DE riscado
+        preco_de = float(item.get("Preco_De") or 0.0)
+        preco_por = float(item.get("Preco_Por") or 0.0)
+
+        de_y = y0 + 53.0
+        if preco_de > 0:
+            texto_de = f"DE R$ {preco_de:,.2f}".replace(".", ",")
+            pdf.set_text_color(107, 114, 128)
+            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_xy(inner_x, de_y)
+            pdf.cell(inner_w, 6.5, _texto_latin1(texto_de), align="C")
+
+            largura_txt_de = pdf.get_string_width(_texto_latin1(texto_de))
+            cx_de = inner_x + inner_w / 2.0
+            pdf.set_draw_color(107, 114, 128)
+            pdf.set_line_width(0.45)
+            pdf.line(cx_de - largura_txt_de / 2.0 - 1.0, de_y + 3.3, cx_de + largura_txt_de / 2.0 + 1.0, de_y + 3.3)
+
+        # 5. Preço POR grande em vermelho (sem rodapé inferior)
+        texto_por = f"POR R$ {preco_por:,.2f}".replace(".", ",") if preco_por > 0 else "OFERTA"
+        por_y = y0 + 63.0
+        pdf.set_text_color(217, 30, 24)
+        pdf.set_font("Helvetica", "B", 27)
+        pdf.set_xy(inner_x, por_y)
+        pdf.cell(inner_w, 13.0, _texto_latin1(texto_por), align="C")
+
+    saida = pdf.output(dest="S")
+    if isinstance(saida, str):
+        return saida.encode("latin-1")
+    return bytes(saida)
 
 # --- 1. LOGIN MULTI-LOJAS E MATRIZ / REDE ---
 def buscar_rede_por_codigo(codigo):
@@ -604,7 +730,7 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
     if preco_base <= 0:
         return {
             "resumo": f"🏷️ Sugerido {pct_sugerido}% OFF (informe preço/custo)",
-            "etiqueta": f"PROMOÇÃO VALIDADE — {pct_sugerido}% OFF",
+            "etiqueta": f"PROMOÇÃO — {pct_sugerido}% OFF",
             "desconto_pct": pct_sugerido,
             "preco_de": 0.0,
             "preco_por": 0.0,
@@ -1617,7 +1743,7 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-# --- 10. TABELA PRINCIPAL, ETIQUETA E OPERAÇÕES ---
+# --- 10. TABELA PRINCIPAL, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
@@ -1683,21 +1809,59 @@ if dados_processados:
         }
     )
 
-    itens_promocao = df[df["Desconto_Pct"] > 0]
+    itens_promocao = df[(df["Desconto_Pct"] > 0) & (df["Preco_Por"] > 0)]
     if not itens_promocao.empty:
-        with st.expander("🏷️ Gerar Etiqueta de Promoção para Gôndola", expanded=False):
+        with st.expander("🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3)", expanded=False):
+            st.caption("Layout limpo para gôndola: faixa vermelha **PROMOÇÃO**, selo amarelo **% OFF**, preço **DE / POR** e linhas tracejadas de corte (6 etiquetas por folha A4).")
+
             mapa_etiquetas = {
-                f"{r['Produto']} (Val: {r['Validade']} | {r['Dias Restantes']}d)": r
+                f"{r['Produto']} — {r['Desconto_Pct']}% OFF (De R$ {r['Preco_De']:,.2f} por R$ {r['Preco_Por']:,.2f})": r.to_dict()
                 for _, r in itens_promocao.iterrows()
             }
-            item_etq = st.selectbox("Escolha o produto em alerta:", list(mapa_etiquetas.keys()), key="sel_etiqueta")
-            r_etq = mapa_etiquetas[item_etq]
-            st.code(
-                f"PROMOÇÃO VALIDADE — {r_etq['Produto']}\n"
-                f"De R$ {r_etq['Preco_De']:,.2f} por R$ {r_etq['Preco_Por']:,.2f} ({r_etq['Desconto_Pct']}% OFF)\n"
-                f"Válido até {r_etq['Validade']} | Lote: {r_etq['Lote']}",
-                language="text"
+            todas_chaves_etq = list(mapa_etiquetas.keys())
+
+            ce1, ce2 = st.columns([3, 1.2])
+            selecionar_todos_etq = ce1.checkbox("Selecionar todos os produtos em promoção", value=True, key="chk_todas_etq")
+            repeticoes_por_item = ce2.number_input(
+                "Cópias de cada item:",
+                min_value=1,
+                max_value=12,
+                value=1,
+                step=1,
+                help="Ex.: escolha 1 item e coloque 6 cópias para preencher uma folha A4 inteira com esse produto.",
             )
+
+            if selecionar_todos_etq:
+                escolhidos_etq = todas_chaves_etq
+            else:
+                escolhidos_etq = st.multiselect(
+                    "Escolha os produtos para imprimir:",
+                    todas_chaves_etq,
+                    default=todas_chaves_etq[:1],
+                    key="ms_etiquetas_a4",
+                )
+
+            if escolhidos_etq:
+                fila_impressao_etq = []
+                for chave_e in escolhidos_etq:
+                    for _ in range(int(repeticoes_por_item)):
+                        fila_impressao_etq.append(mapa_etiquetas[chave_e])
+
+                total_etq = len(fila_impressao_etq)
+                total_folhas = (total_etq + 5) // 6
+                st.info(f"**{total_etq} etiqueta(s)** pronta(s) • **{total_folhas} folha(s) A4** (grade 2×3 com guia de corte).")
+
+                pdf_etiquetas_bytes = gerar_pdf_etiquetas_a4(fila_impressao_etq)
+                st.download_button(
+                    label=f"📄 Baixar PDF A4 ({total_etq} Etiqueta(s))",
+                    data=pdf_etiquetas_bytes,
+                    file_name=f"etiquetas_promocao_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.pdf",
+                    mime="application/pdf",
+                    type="primary",
+                    use_container_width=True,
+                )
+            else:
+                st.warning("Selecione pelo menos 1 produto para gerar o PDF das etiquetas.")
 else:
     df = pd.DataFrame()
     st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto' acima para começar.")
