@@ -457,7 +457,7 @@ def renderizar_painel_rede(sessao):
             .select("*")
             .in_("loja_id", ids_filiais)
             .order("criado_em", desc=True)
-            .limit(1000)
+            .limit(2000)
             .execute()
         )
         todas_auditorias = res_aud.data or []
@@ -679,7 +679,7 @@ def registrar_auditoria(acao, produto_nome, lote="-", quantidade=0, valor_total=
     except Exception:
         pass
 
-def listar_auditoria(limite=300):
+def listar_auditoria(limite=1500):
     try:
         res = (
             supabase.table("auditoria_estoque")
@@ -1891,7 +1891,7 @@ else:
 
 st.divider()
 
-# --- 11. OPERAÇÕES DE BAIXA, EDIÇÃO, AUDITORIA E EQUIPE (SEMPRE ACESSÍVEIS) ---
+# --- 11. OPERAÇÕES DE BAIXA, EDIÇÃO, RELATÓRIO MENSAL, AUDITORIA E EQUIPE ---
 st.session_state.setdefault("scanner_edit_ativo", False)
 st.session_state.setdefault("ultimo_id_editado", None)
 
@@ -1901,6 +1901,7 @@ if not df.empty:
     if PODE_EDITAR:
         nomes_abas.append("✏️ Editar Produto Salvo")
 if PODE_VER_CUSTOS:
+    nomes_abas.append("📊 Relatório Mensal")
     nomes_abas.append("📜 Histórico & Auditoria")
 if PODE_GERENCIAR_EQUIPE:
     nomes_abas.append("👥 Equipe & Permissões")
@@ -2007,6 +2008,143 @@ if nomes_abas:
                             st.error("O nome do produto não pode ficar em branco.")
 
     if PODE_VER_CUSTOS:
+        # --- ABA: RELATÓRIO MENSAL DE PERDAS VS. PREJUÍZO EVITADO ---
+        with abas_rodape[idx_aba]:
+            idx_aba += 1
+            st.subheader("📊 Fechamento Mensal — Perdas vs. Prejuízo Evitado")
+
+            if logs_auditoria:
+                df_rel = pd.DataFrame(logs_auditoria)
+                dt_local = pd.to_datetime(df_rel["criado_em"]).dt.tz_convert("America/Sao_Paulo")
+                df_rel["Mes_Ano"] = dt_local.dt.strftime("%Y-%m")
+                df_rel["Mes_Label"] = dt_local.dt.strftime("%m/%Y")
+                df_rel["Data_Fmt"] = dt_local.dt.strftime("%d/%m/%Y %H:%M")
+                df_rel["valor_total"] = pd.to_numeric(df_rel["valor_total"], errors="coerce").fillna(0.0)
+                df_rel["quantidade"] = pd.to_numeric(df_rel["quantidade"], errors="coerce").fillna(0).astype(int)
+
+                mes_atual_key = hoje.strftime("%Y-%m")
+                meses_disponiveis = sorted(df_rel["Mes_Ano"].unique().tolist(), reverse=True)
+                if mes_atual_key not in meses_disponiveis:
+                    meses_disponiveis.insert(0, mes_atual_key)
+
+                mapa_meses = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_disponiveis}
+                col_m1, col_m2 = st.columns([2, 3])
+                mes_escolhido = col_m1.selectbox(
+                    "Selecione o mês de referência:",
+                    meses_disponiveis,
+                    format_func=lambda x: mapa_meses[x],
+                    key="sel_mes_relatorio",
+                )
+
+                df_mes = df_rel[df_rel["Mes_Ano"] == mes_escolhido]
+                baixas_mes = df_mes[df_mes["acao"] == "BAIXA"]
+
+                evitado_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["valor_total"].sum())
+                qtd_evitado_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["quantidade"].sum())
+
+                perda_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Perda", na=False)]["valor_total"].sum())
+                qtd_perda_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Perda", na=False)]["quantidade"].sum())
+
+                normal_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Normal", na=False)]["valor_total"].sum())
+                entradas_mes = float(df_mes[df_mes["acao"].isin(["CADASTRO", "IMPORTACAO_LOTE"])]["valor_total"].sum())
+
+                total_critico_mes = evitado_mes + perda_mes
+                taxa_recuperacao = (evitado_mes / total_critico_mes * 100.0) if total_critico_mes > 0 else 100.0
+
+                rm1, rm2, rm3, rm4 = st.columns(4)
+                rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
+                rm2.metric("📉 Perda / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
+                rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico que foi salvo em promoção em vez de virar perda.")
+                rm4.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}", delta=f"R$ {normal_mes:,.2f} venda normal")
+
+                st.divider()
+
+                # Gráfico comparativo mês a mês
+                st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas)**")
+                baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
+                if not baixas_todas.empty:
+                    baixas_todas["Prejuízo Evitado (R$)"] = baixas_todas.apply(
+                        lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
+                    )
+                    baixas_todas["Perda / Descarte (R$)"] = baixas_todas.apply(
+                        lambda r: r["valor_total"] if "Perda" in str(r.get("motivo") or "") else 0.0, axis=1
+                    )
+                    df_evolucao = (
+                        baixas_todas.groupby("Mes_Ano", as_index=True)[["Prejuízo Evitado (R$)", "Perda / Descarte (R$)"]]
+                        .sum()
+                        .sort_index()
+                    )
+                    df_evolucao.index = [f"{idx[5:7]}/{idx[0:4]}" for idx in df_evolucao.index]
+                    st.bar_chart(df_evolucao, color=["#10B981", "#EF4444"])
+                else:
+                    st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
+
+                # Rankings do mês selecionado
+                col_rk1, col_rk2 = st.columns(2)
+                with col_rk1:
+                    st.markdown(f"**🔴 Maiores Perdas em {mapa_meses[mes_escolhido]}**")
+                    df_perdas_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Perda", na=False)]
+                    if not df_perdas_prod.empty:
+                        top_perdas = (
+                            df_perdas_prod.groupby("produto_nome", as_index=False)
+                            .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
+                            .sort_values(by="Perda_RS", ascending=False)
+                            .head(10)
+                            .rename(columns={"produto_nome": "Produto", "Perda_RS": "Perda (R$)"})
+                        )
+                        st.dataframe(
+                            top_perdas,
+                            use_container_width=True,
+                            hide_index=True,
+                            column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+                        )
+                    else:
+                        st.success("Nenhuma perda registrada neste mês!")
+
+                with col_rk2:
+                    st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
+                    df_evit_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]
+                    if not df_evit_prod.empty:
+                        top_evit = (
+                            df_evit_prod.groupby("produto_nome", as_index=False)
+                            .agg(Qtd=("quantidade", "sum"), Salvo_RS=("valor_total", "sum"))
+                            .sort_values(by="Salvo_RS", ascending=False)
+                            .head(10)
+                            .rename(columns={"produto_nome": "Produto", "Salvo_RS": "Prejuízo Evitado (R$)"})
+                        )
+                        st.dataframe(
+                            top_evit,
+                            use_container_width=True,
+                            hide_index=True,
+                            column_config={"Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+                        )
+                    else:
+                        st.info("Nenhuma venda promocional registrada neste mês.")
+
+                if not df_mes.empty:
+                    csv_mes = df_mes[["Data_Fmt", "usuario_nome", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]].rename(columns={
+                        "Data_Fmt": "Data/Hora",
+                        "usuario_nome": "Responsável",
+                        "acao": "Ação",
+                        "motivo": "Motivo",
+                        "produto_nome": "Produto",
+                        "lote": "Lote",
+                        "quantidade": "Qtd",
+                        "valor_total": "Valor (R$)",
+                        "detalhes": "Detalhes",
+                    }).to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
+
+                    st.download_button(
+                        label=f"📥 Baixar Fechamento de {mapa_meses[mes_escolhido]} (Excel/CSV)",
+                        data=csv_mes,
+                        file_name=f"relatorio_mensal_{loja['nome_loja'].lower().replace(' ', '_')}_{mes_escolhido}.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+            else:
+                st.info("Ainda não há movimentações registradas para gerar o relatório mensal.")
+
+        # --- ABA: HISTÓRICO & AUDITORIA ---
         with abas_rodape[idx_aba]:
             idx_aba += 1
             if logs_auditoria:
