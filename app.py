@@ -694,7 +694,7 @@ def listar_auditoria(limite=1500):
     except Exception:
         return []
 
-def excluir_registros_auditoria(ids_registros=None, limpar_tudo=False):
+def excluir_registros_auditoria(ids_registros=None, limpar_tudo=False, label_periodo=""):
     if not PODE_EXCLUIR_AUDITORIA:
         return False, "Apenas administradores podem excluir registros do histórico."
     try:
@@ -704,6 +704,8 @@ def excluir_registros_auditoria(ids_registros=None, limpar_tudo=False):
         if ids_registros:
             ids_limpos = [int(i) for i in ids_registros]
             supabase.table("auditoria_estoque").delete().eq("loja_id", LOJA_ID).in_("id", ids_limpos).execute()
+            if label_periodo:
+                return True, f"Histórico de {label_periodo} ({len(ids_limpos)} registro(s)) excluído com sucesso."
             return True, f"{len(ids_limpos)} registro(s) excluído(s) do histórico."
         return False, "Nenhum registro selecionado para exclusão."
     except Exception as err:
@@ -2163,7 +2165,9 @@ if nomes_abas:
             idx_aba += 1
             if logs_auditoria:
                 df_logs = pd.DataFrame(logs_auditoria)
-                df_logs["Data/Hora"] = pd.to_datetime(df_logs["criado_em"]).dt.tz_convert("America/Sao_Paulo").dt.strftime("%d/%m/%Y %H:%M")
+                dt_logs_local = pd.to_datetime(df_logs["criado_em"]).dt.tz_convert("America/Sao_Paulo")
+                df_logs["Mes_Ano"] = dt_logs_local.dt.strftime("%Y-%m")
+                df_logs["Data/Hora"] = dt_logs_local.dt.strftime("%d/%m/%Y %H:%M")
                 df_logs["Responsável"] = df_logs["usuario_nome"] + " (" + df_logs["usuario_cargo"] + ")"
                 cols_log = ["Data/Hora", "Responsável", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]
                 st.dataframe(
@@ -2185,8 +2189,9 @@ if nomes_abas:
                     with st.expander("🗑️ Gerenciar / Excluir Registros do Histórico (Exclusivo Admin)"):
                         st.warning("⚠️ Atenção: a exclusão remove definitivamente os registros selecionados e recalcula os indicadores financeiros e o relatório mensal.")
 
-                        aba_del_sel, aba_del_tudo = st.tabs([
+                        aba_del_sel, aba_del_mes, aba_del_tudo = st.tabs([
                             "🎯 Excluir Registros Específicos",
+                            "📅 Excluir por Mês",
                             "🧹 Limpar Todo o Histórico da Loja",
                         ])
 
@@ -2212,6 +2217,42 @@ if nomes_abas:
                             ):
                                 ids_alvo = [mapa_logs_del[lbl] for lbl in selecionados_del_lbl]
                                 ok_del, msg_del = excluir_registros_auditoria(ids_registros=ids_alvo)
+                                if ok_del:
+                                    st.toast(msg_del, icon="🗑️")
+                                    st.success(msg_del)
+                                    st.rerun()
+                                else:
+                                    st.error(msg_del)
+
+                        with aba_del_mes:
+                            meses_aud_disp = sorted(df_logs["Mes_Ano"].unique().tolist(), reverse=True)
+                            mapa_meses_aud = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_aud_disp}
+                            mes_del_escolhido = st.selectbox(
+                                "Selecione o mês que deseja apagar:",
+                                meses_aud_disp,
+                                format_func=lambda x: mapa_meses_aud[x],
+                                key="sel_mes_del_aud",
+                            )
+                            df_logs_mes_alvo = df_logs[df_logs["Mes_Ano"] == mes_del_escolhido]
+                            qtd_logs_mes = len(df_logs_mes_alvo)
+                            label_mes_alvo = mapa_meses_aud[mes_del_escolhido]
+
+                            st.caption(f"Foram encontrados **{qtd_logs_mes}** registro(s) no mês **{label_mes_alvo}**.")
+                            confirma_mes_del = st.checkbox(
+                                f"Confirmo que desejo apagar todos os {qtd_logs_mes} registro(s) de {label_mes_alvo}.",
+                                key="chk_confirma_del_mes",
+                            )
+                            if st.button(
+                                f"📅 Apagar Histórico de {label_mes_alvo}",
+                                type="primary",
+                                disabled=not (qtd_logs_mes > 0 and confirma_mes_del),
+                                key="btn_exec_del_mes",
+                            ):
+                                ids_mes_alvo = df_logs_mes_alvo["id"].astype(int).tolist()
+                                ok_del, msg_del = excluir_registros_auditoria(
+                                    ids_registros=ids_mes_alvo,
+                                    label_periodo=label_mes_alvo,
+                                )
                                 if ok_del:
                                     st.toast(msg_del, icon="🗑️")
                                     st.success(msg_del)
