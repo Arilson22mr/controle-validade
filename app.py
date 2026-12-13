@@ -25,6 +25,25 @@ def iniciar_conexao():
 
 supabase = iniciar_conexao()
 
+# --- HELPERS DE LOTE / MARCAÇÃO DE AVARIA (RETROCOMPATÍVEL COM O BANCO) ---
+PREFIXO_AVARIA = "[AVARIADO]"
+
+def extrair_info_lote(lote_bruto):
+    txt = str(lote_bruto or "").strip()
+    if txt.startswith(PREFIXO_AVARIA):
+        lote_limpo = txt[len(PREFIXO_AVARIA):].strip() or "-"
+        return True, lote_limpo
+    return False, (txt if txt else "-")
+
+def montar_lote_db(lote_digitado, avariado=False):
+    limpo = str(lote_digitado or "").strip()
+    if limpo.startswith(PREFIXO_AVARIA):
+        limpo = limpo[len(PREFIXO_AVARIA):].strip()
+    limpo = limpo or "-"
+    if avariado:
+        return f"{PREFIXO_AVARIA} {limpo}"
+    return limpo
+
 # --- COMPONENTE DE LEITOR AO VIVO (CÂMERA TRASEIRA CONTÍNUA NO NAVEGADOR) ---
 def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad"):
     html_scanner = f"""
@@ -505,12 +524,13 @@ def renderizar_painel_rede(sessao):
         custo = float(p.get("preco_custo") or 0)
         qtd = int(p["quantidade"])
         val_lote = custo * qtd
+        eh_avariado, lote_exib = extrair_info_lote(p.get("lote"))
 
         resumo_por_filial[fid]["Lotes Ativos"] += 1
         if dias < 0:
             resumo_por_filial[fid]["Vencidos"] += 1
             resumo_por_filial[fid]["Risco ≤30d (R$)"] += val_lote
-        elif dias <= 7:
+        elif eh_avariado or dias <= 7:
             resumo_por_filial[fid]["Urgentes (≤7d)"] += 1
             resumo_por_filial[fid]["Risco ≤30d (R$)"] += val_lote
         elif dias <= 30:
@@ -521,6 +541,10 @@ def renderizar_painel_rede(sessao):
                 vencidos += 1
                 risco_30d += val_lote
                 st_txt = "🔴 VENCIDO"
+            elif eh_avariado:
+                urgentes += 1
+                risco_30d += val_lote
+                st_txt = "🟣 AVARIADO"
             elif dias <= 7:
                 urgentes += 1
                 risco_30d += val_lote
@@ -532,12 +556,12 @@ def renderizar_painel_rede(sessao):
             else:
                 st_txt = "🟢 OK"
 
-            if dias <= 30:
+            if dias <= 30 or eh_avariado:
                 linhas_criticas_rede.append({
                     "Filial": mapa_nomes_filiais.get(fid, str(fid)),
                     "Status": st_txt,
                     "Produto": p["nome"],
-                    "Lote": p["lote"],
+                    "Lote": lote_exib,
                     "Qtd": qtd,
                     "Total Risco (R$)": val_lote,
                     "Validade": d_val.strftime("%d/%m/%Y"),
@@ -553,7 +577,7 @@ def renderizar_painel_rede(sessao):
             val = float(a.get("valor_total") or 0)
             if "Promoção" in motivo:
                 resumo_por_filial[fid]["Prejuízo Evitado (R$)"] += val
-            elif "Perda" in motivo:
+            elif "Perda" in motivo or "Avaria" in motivo:
                 resumo_por_filial[fid]["Perda Descarte (R$)"] += val
 
     evitado_escopo = sum(
@@ -564,13 +588,13 @@ def renderizar_painel_rede(sessao):
     perda_escopo = sum(
         float(a.get("valor_total") or 0)
         for a in aud_filtradas
-        if a.get("acao") == "BAIXA" and "Perda" in str(a.get("motivo") or "")
+        if a.get("acao") == "BAIXA" and ("Perda" in str(a.get("motivo") or "") or "Avaria" in str(a.get("motivo") or ""))
     )
 
     k1, k2, k3, k4, k5, k6 = st.columns(6)
     k1.metric("📦 Lotes Ativos", total_lotes)
     k2.metric("🔴 Vencidos", vencidos)
-    k3.metric("🟠 Urgentes (≤7d)", urgentes)
+    k3.metric("🟠 Urgentes / Avarias", urgentes)
     k4.metric("🟡 Atenção (≤30d)", atencao)
     k5.metric("💰 Capital em Risco", f"R$ {risco_30d:,.2f}")
     k6.metric(
@@ -625,7 +649,7 @@ def renderizar_painel_rede(sessao):
 
     st.divider()
 
-    st.subheader("🚨 Radar Crítico da Rede (Vencidos e ≤ 30 dias)")
+    st.subheader("🚨 Radar Crítico da Rede (Vencidos, Avariados e ≤ 30 dias)")
     if linhas_criticas_rede:
         df_crit_rede = pd.DataFrame(linhas_criticas_rede).sort_values(by="Dias Restantes")
         st.dataframe(
@@ -635,7 +659,7 @@ def renderizar_painel_rede(sessao):
             column_config={"Total Risco (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
         )
     else:
-        st.success("Nenhum produto vencido ou crítico (≤ 30 dias) nas filiais selecionadas!")
+        st.success("Nenhum produto vencido, avariado ou crítico (≤ 30 dias) nas filiais selecionadas!")
 
 if sessao_atual["tipo"] == "rede":
     renderizar_painel_rede(sessao_atual)
@@ -712,7 +736,7 @@ def excluir_registros_auditoria(ids_registros=None, limpar_tudo=False, label_per
         return False, f"Erro ao excluir registros (verifique permissão DELETE no Supabase): {err}"
 
 # --- 3. SUGESTÃO AUTOMÁTICA DE DESCONTO E ETIQUETA ---
-def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrado=None):
+def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrado=None, avariado=False):
     custo = max(0.0, float(custo_unit or 0.0))
 
     if preco_venda_cadastrado is not None and float(preco_venda_cadastrado) > 0:
@@ -731,7 +755,7 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
             "preco_por": preco_base,
         }
 
-    if dias_restantes > 30:
+    if dias_restantes > 30 and not avariado:
         return {
             "resumo": "— Manter preço normal",
             "etiqueta": "",
@@ -742,14 +766,16 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
 
     if dias_restantes <= 7:
         pct_sugerido = 40
-    elif dias_restantes <= 15:
+    elif avariado or dias_restantes <= 15:
         pct_sugerido = 25
     else:
         pct_sugerido = 15
 
+    tag_avaria = " [Avaria]" if avariado else ""
+
     if preco_base <= 0:
         return {
-            "resumo": f"🏷️ Sugerido {pct_sugerido}% OFF (informe preço/custo)",
+            "resumo": f"🏷️ Sugerido {pct_sugerido}% OFF{tag_avaria} (informe preço/custo)",
             "etiqueta": f"PROMOÇÃO — {pct_sugerido}% OFF",
             "desconto_pct": pct_sugerido,
             "preco_de": 0.0,
@@ -765,14 +791,14 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
 
     if limitado_pelo_custo:
         resumo = (
-            f"🏷️ Sugerido {pct_sugerido}% OFF → R$ {preco_promo:,.2f} [piso custo]"
+            f"🏷️ Sugerido {pct_sugerido}% OFF{tag_avaria} → R$ {preco_promo:,.2f} [piso custo]"
             if PODE_VER_CUSTOS
-            else f"🏷️ Promoção sugerida: R$ {preco_promo:,.2f}"
+            else f"🏷️ Promoção sugerida{tag_avaria}: R$ {preco_promo:,.2f}"
         )
         pct_exibido = pct_sugerido
     else:
         pct_real = int(round(((preco_base - preco_promo) / preco_base) * 100)) if preco_base > 0 else pct_sugerido
-        resumo = f"🏷️ {pct_real}% OFF: R$ {preco_base:,.2f} → R$ {preco_promo:,.2f}"
+        resumo = f"🏷️ {pct_real}% OFF{tag_avaria}: R$ {preco_base:,.2f} → R$ {preco_promo:,.2f}"
         pct_exibido = pct_real
 
     return {
@@ -878,6 +904,22 @@ def on_ean_digitado_ou_bipado():
         st.session_state["cad_nome"] = ""
         st.toast("EAN lido! Digite o nome uma vez para salvar no catálogo.", icon="ℹ️")
 
+def on_avaria_ean_bipado():
+    ean_lido = str(st.session_state.get("av_ean") or "").strip()
+    if not ean_lido or ean_lido == st.session_state.get("ultimo_ean_avaria"):
+        return
+
+    st.session_state["ultimo_ean_avaria"] = ean_lido
+    st.session_state["scanner_avaria_ativo"] = False
+    info = buscar_produto_por_ean(ean_lido)
+    if info["nome"]:
+        st.session_state["av_nome"] = info["nome"]
+        if info["preco_custo"] > 0:
+            st.session_state["av_custo"] = info["preco_custo"]
+        st.toast(f"Item identificado para avaria: {info['nome']}", icon="⚠️")
+    else:
+        st.toast("EAN lido! Informe o nome do produto avariado.", icon="ℹ️")
+
 def on_consulta_gondola_alterada():
     termo = str(st.session_state.get("consulta_gondola_input") or "").strip()
     if termo:
@@ -886,15 +928,16 @@ def on_consulta_gondola_alterada():
 def on_edit_ean_alterado():
     st.session_state["scanner_edit_ativo"] = False
 
-def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None):
+def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None, avariado=False):
     ean_limpo = str(ean).strip() if ean else ""
-    lote_limpo = lote.strip() if lote else "-"
+    lote_db = montar_lote_db(lote, avariado=avariado)
+    _, lote_exib = extrair_info_lote(lote_db)
     venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
 
     dados_insert = {
         "loja_id": LOJA_ID,
         "nome": nome.strip(),
-        "lote": lote_limpo,
+        "lote": lote_db,
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
         "validade": validade.strftime("%Y-%m-%d"),
@@ -928,11 +971,52 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
     registrar_auditoria(
         acao="CADASTRO",
         produto_nome=nome.strip(),
-        lote=lote_limpo,
+        lote=lote_exib,
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
-        motivo="Entrada manual / leitor ao vivo",
+        motivo="Cadastro de produto avariado (promoção)" if avariado else "Entrada manual / leitor ao vivo",
         detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Validade: {validade.strftime('%d/%m/%Y')}",
+    )
+
+def registrar_avaria_perda_direta(nome, qtd, preco_custo, tipo_avaria, observacao="", ean="", lote_existente=None):
+    ean_limpo = str(ean).strip() if ean else ""
+    qtd_int = max(1, int(qtd))
+    custo_val = max(0.0, float(preco_custo or 0.0))
+
+    if lote_existente is not None:
+        if custo_val <= 0:
+            custo_val = float(lote_existente["Custo Unit. (R$)"])
+        obs_final = f"[{tipo_avaria}] {observacao.strip()}".strip()
+        dar_baixa_produto(
+            lote_existente,
+            qtd_int,
+            "Avaria / Embalagem Danificada (Perda)",
+            obs_final,
+        )
+        return
+
+    valor_perda = round(custo_val * qtd_int, 2)
+    if ean_limpo and nome.strip():
+        try:
+            supabase.table("catalogo_ean").upsert({
+                "ean": ean_limpo,
+                "nome_produto": nome.strip()
+            }).execute()
+        except Exception:
+            pass
+
+    detalhes_av = f"EAN: {ean_limpo or '-'} | Tipo: {tipo_avaria}"
+    if observacao.strip():
+        detalhes_av += f" | {observacao.strip()}"
+
+    registrar_auditoria(
+        acao="BAIXA",
+        produto_nome=nome.strip(),
+        lote="AVARIA-AVULSA",
+        quantidade=qtd_int,
+        valor_total=valor_perda,
+        motivo="Avaria / Embalagem Danificada (Perda)",
+        detalhes=detalhes_av,
     )
 
 def adicionar_produtos_em_lote(lista_registros):
@@ -1157,13 +1241,14 @@ def ler_planilha_importacao(arquivo):
 
     return pd.DataFrame(linhas)
 
-def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None, ean=""):
-    lote_limpo = lote.strip() if lote else "-"
+def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None, ean="", avariado=False):
+    lote_db = montar_lote_db(lote, avariado=avariado)
+    _, lote_exib = extrair_info_lote(lote_db)
     ean_limpo = str(ean).strip() if ean else ""
     venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
     dados_update = {
         "nome": nome.strip(),
-        "lote": lote_limpo,
+        "lote": lote_db,
         "quantidade": int(qtd),
         "preco_custo": float(preco_custo),
         "validade": validade.strftime("%Y-%m-%d"),
@@ -1195,10 +1280,10 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
     registrar_auditoria(
         acao="EDICAO",
         produto_nome=nome.strip(),
-        lote=lote_limpo,
+        lote=lote_exib,
         quantidade=int(qtd),
         valor_total=float(preco_custo) * int(qtd),
-        motivo="Alteração de cadastro",
+        motivo="Alteração de cadastro (avariado)" if avariado else "Alteração de cadastro",
         detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Nova validade: {validade.strftime('%d/%m/%Y')}",
     )
 
@@ -1229,7 +1314,7 @@ def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
         detalhes=detalhes_finais,
     )
 
-# --- 5. FUNÇÃO DE ALERTA TELEGRAM (FILTRA <= 30 DIAS + SUGESTÃO DE DESCONTO) ---
+# --- 5. FUNÇÃO DE ALERTA TELEGRAM (FILTRA <= 30 DIAS + AVARIADOS) ---
 def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     if not chat_id:
         return False, "Esta loja ainda não possui um Chat ID do Telegram configurado."
@@ -1241,8 +1326,9 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     for item in lista_produtos:
         data_val = datetime.strptime(item["validade"], "%Y-%m-%d").date()
         dias = (data_val - hoje).days
+        eh_avariado, lote_exib = extrair_info_lote(item.get("lote"))
 
-        if dias <= 30:
+        if dias <= 30 or eh_avariado:
             custo_unit = float(item.get("preco_custo") or 0)
             venda_unit = item.get("preco_venda")
             subtotal = custo_unit * int(item["quantidade"])
@@ -1250,6 +1336,8 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
 
             if dias < 0:
                 tag = f"🔴 VENCIDO há {abs(dias)}d"
+            elif eh_avariado:
+                tag = f"🟣 AVARIADO (Val: {dias}d)"
             elif dias == 0:
                 tag = "🔴 VENCE HOJE"
             elif dias <= 7:
@@ -1257,24 +1345,24 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
             else:
                 tag = f"🟡 ATENÇÃO ({dias}d)"
 
-            sug = calcular_sugestao_promocao(dias, custo_unit, venda_unit)
+            sug = calcular_sugestao_promocao(dias, custo_unit, venda_unit, avariado=eh_avariado)
             valor_txt = f" | Risco: R$ {subtotal:,.2f}" if subtotal > 0 else ""
             acao_txt = f"\n   ↳ _{sug['resumo']}_" if sug["resumo"] else ""
 
             criticos.append((
-                dias,
-                f"{tag} | *{item['nome']}* (Lote: {item['lote']} | Qtd: {item['quantidade']}{valor_txt}) - Val: {data_val.strftime('%d/%m/%Y')}{acao_txt}"
+                dias if not eh_avariado else min(dias, 7),
+                f"{tag} | *{item['nome']}* (Lote: {lote_exib} | Qtd: {item['quantidade']}{valor_txt}) - Val: {data_val.strftime('%d/%m/%Y')}{acao_txt}"
             ))
 
     if not criticos:
-        return False, "Nenhum produto vencido ou faltando 30 dias para vencer."
+        return False, "Nenhum produto vencido, avariado ou faltando 30 dias para vencer."
 
     criticos.sort(key=lambda x: x[0])
     linhas = [texto for _, texto in criticos]
 
-    resumo_financeiro = f"\n💰 *Capital em risco (≤ 30d): R$ {valor_total_risco:,.2f}*" if valor_total_risco > 0 else ""
+    resumo_financeiro = f"\n💰 *Capital em risco (≤ 30d / avarias): R$ {valor_total_risco:,.2f}*" if valor_total_risco > 0 else ""
     mensagem = (
-        f"🚨 *ALERTA DE VALIDADE — {nome_loja.upper()}*\n"
+        f"🚨 *ALERTA DE VALIDADE & AVARIAS — {nome_loja.upper()}*\n"
         f"📅 Data: {hoje.strftime('%d/%m/%Y')}{resumo_financeiro}\n\n"
         + "\n".join(linhas)
     )
@@ -1329,6 +1417,7 @@ for cat in catalogo_salvo:
 qtd_vencidos = 0
 qtd_urgentes = 0
 qtd_atencao = 0
+qtd_avariados = 0
 risco_financeiro_30d = 0.0
 
 for item in produtos_salvos:
@@ -1337,14 +1426,21 @@ for item in produtos_salvos:
     custo_unit = float(item.get("preco_custo") or 0)
     venda_unit = float(item.get("preco_venda") or 0)
     valor_lote = custo_unit * int(item["quantidade"])
+    eh_avariado, lote_exib = extrair_info_lote(item.get("lote"))
 
     ean_item = str(item.get("ean") or "").strip()
     if not ean_item:
         ean_item = mapa_nome_para_ean.get(str(item["nome"]).strip().lower(), "")
 
+    if eh_avariado:
+        qtd_avariados += 1
+
     if dias_restantes < 0:
         status = "🔴 VENCIDO"
         qtd_vencidos += 1
+        risco_financeiro_30d += valor_lote
+    elif eh_avariado:
+        status = "🟣 AVARIADO (Promoção)"
         risco_financeiro_30d += valor_lote
     elif dias_restantes <= 7:
         status = "🟠 URGENTE (≤ 7d)"
@@ -1357,15 +1453,21 @@ for item in produtos_salvos:
     else:
         status = "🟢 OK"
 
-    sug = calcular_sugestao_promocao(dias_restantes, custo_unit, venda_unit if venda_unit > 0 else None)
+    sug = calcular_sugestao_promocao(
+        dias_restantes,
+        custo_unit,
+        venda_unit if venda_unit > 0 else None,
+        avariado=eh_avariado,
+    )
 
     dados_processados.append({
         "ID": item["id"],
         "EAN": ean_item,
         "Criado_Em": item.get("created_at") or item.get("criado_em") or "",
         "Status": status,
+        "Avariado": eh_avariado,
         "Produto": item["nome"],
-        "Lote": item["lote"],
+        "Lote": lote_exib,
         "Qtd": int(item["quantidade"]),
         "Custo Unit. (R$)": custo_unit,
         "Preço Venda (R$)": venda_unit,
@@ -1387,24 +1489,25 @@ prejuizo_evitado_total = sum(
 perda_descarte_total = sum(
     float(l.get("valor_total") or 0)
     for l in logs_auditoria
-    if l.get("acao") == "BAIXA" and "Perda" in str(l.get("motivo") or "")
+    if l.get("acao") == "BAIXA" and ("Perda" in str(l.get("motivo") or "") or "Avaria" in str(l.get("motivo") or ""))
 )
 
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
 if PODE_VER_CUSTOS:
     k1, k2, k3, k4, k5, k6 = st.columns(6)
-    k1.metric("📦 Total de Lotes", len(dados_processados))
+    k1.metric("📦 Total de Lotes", len(dados_processados), delta=f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else None, delta_color="off")
     k2.metric("🔴 Vencidos", qtd_vencidos)
     k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
     k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
-    k5.metric("💰 Risco (≤ 30d)", f"R$ {risco_financeiro_30d:,.2f}")
+    k5.metric("💰 Risco (≤ 30d / Avaria)", f"R$ {risco_financeiro_30d:,.2f}")
     k6.metric("🛡️ Prejuízo Evitado", f"R$ {prejuizo_evitado_total:,.2f}", delta=f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else None, delta_color="inverse")
 else:
-    k1, k2, k3, k4 = st.columns(4)
+    k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("📦 Total de Lotes", len(dados_processados))
     k2.metric("🔴 Vencidos", qtd_vencidos)
     k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
     k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
+    k5.metric("🟣 Avariados", qtd_avariados)
 
 st.divider()
 
@@ -1558,7 +1661,8 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                 with c_p2:
                     with st.container(border=True):
                         if lote_principal["Desconto_Pct"] > 0 and lote_principal["Preco_Por"] > 0:
-                            st.caption(f"SUGESTÃO PROMOÇÃO VALIDADE ({lote_principal['Desconto_Pct']}% OFF)")
+                            motivo_desconto_txt = "AVARIA / VALIDADE" if lote_principal["Avariado"] else "VALIDADE"
+                            st.caption(f"SUGESTÃO PROMOÇÃO {motivo_desconto_txt} ({lote_principal['Desconto_Pct']}% OFF)")
                             st.markdown(f"## R$ {lote_principal['Preco_Por']:,.2f}")
                             st.caption(f"Válido até {lote_principal['Validade']} ({lote_principal['Dias Restantes']}d)")
                         else:
@@ -1615,6 +1719,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                             [
                                 "Vendido em Promoção (Prejuízo Evitado)",
                                 "Vendido (Preço Normal)",
+                                "Avaria / Embalagem Danificada (Perda)",
                                 "Perda / Vencido / Descarte",
                                 "Ajuste de Inventário",
                             ],
@@ -1633,10 +1738,14 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
         else:
             st.warning(f"Nenhum produto encontrado no estoque desta loja para **'{termo_limpo}'**.")
 
-# --- 9. CADASTRO DE NOVO LOTE ---
+# --- 9. CADASTRO DE NOVO LOTE / IMPORTAÇÃO / REGISTRO DE AVARIA ---
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("limpar_form_cadastro", False)
 st.session_state.setdefault("ultimo_ean_buscado", "")
+
+st.session_state.setdefault("scanner_avaria_ativo", False)
+st.session_state.setdefault("limpar_form_avaria", False)
+st.session_state.setdefault("ultimo_ean_avaria", "")
 
 if st.session_state["limpar_form_cadastro"]:
     st.session_state["cad_ean"] = ""
@@ -1644,6 +1753,7 @@ if st.session_state["limpar_form_cadastro"]:
     st.session_state["cad_lote"] = ""
     st.session_state["cad_custo"] = 0.0
     st.session_state["cad_venda"] = 0.0
+    st.session_state["cad_avariado"] = False
     st.session_state["ultimo_ean_buscado"] = ""
     st.session_state["limpar_form_cadastro"] = False
 else:
@@ -1652,18 +1762,44 @@ else:
     st.session_state.setdefault("cad_lote", "")
     st.session_state.setdefault("cad_custo", 0.0)
     st.session_state.setdefault("cad_venda", 0.0)
+    st.session_state.setdefault("cad_avariado", False)
+
+if st.session_state["limpar_form_avaria"]:
+    st.session_state["av_ean"] = ""
+    st.session_state["av_nome"] = ""
+    st.session_state["av_custo"] = 0.0
+    st.session_state["ultimo_ean_avaria"] = ""
+    st.session_state["limpar_form_avaria"] = False
+else:
+    st.session_state.setdefault("av_ean", "")
+    st.session_state.setdefault("av_nome", "")
+    st.session_state.setdefault("av_custo", 0.0)
 
 titulo_expander = (
-    "➕ Cadastrar Novo Produto / Importar Nota Fiscal (XML)"
+    "➕ Cadastrar Produto / Avariados / Importar Nota Fiscal (XML)"
     if PODE_IMPORTAR_LOTE
-    else "➕ Cadastrar Novo Produto (Leitor ao Vivo ou Manual)"
+    else "➕ Cadastrar Produto / Registrar Avaria"
 )
 
-with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or bool(st.session_state["cad_ean"])):
+expandir_cadastro = (
+    st.session_state["scanner_ativo"]
+    or bool(st.session_state["cad_ean"])
+    or st.session_state["scanner_avaria_ativo"]
+    or bool(st.session_state["av_ean"])
+)
+
+with st.expander(titulo_expander, expanded=expandir_cadastro):
     if PODE_IMPORTAR_LOTE:
-        aba_unit, aba_lote = st.tabs(["📷 Cadastro Unitário / Leitor ao Vivo", "📥 Importar Nota Fiscal (XML) ou Planilha"])
+        aba_unit, aba_avaria_perda, aba_lote = st.tabs([
+            "📷 Cadastro Unitário / Avaria p/ Promoção",
+            "⚠️ Registrar Avaria (Perda Direta)",
+            "📥 Importar Nota Fiscal (XML) ou Planilha",
+        ])
     else:
-        aba_unit = st.container()
+        aba_unit, aba_avaria_perda = st.tabs([
+            "📷 Cadastro Unitário / Avaria p/ Promoção",
+            "⚠️ Registrar Avaria (Perda Direta)",
+        ])
         aba_lote = None
 
     with aba_unit:
@@ -1705,14 +1841,134 @@ with st.expander(titulo_expander, expanded=st.session_state["scanner_ativo"] or 
                 preco_custo = st.session_state.get("cad_custo", 0.0)
                 preco_venda = st.session_state.get("cad_venda", 0.0)
 
+            eh_avariado_cad = st.checkbox(
+                "📦 Produto Avariado (embalagem amassada/danificada — ativar desconto e etiqueta de promoção imediatamente)",
+                key="cad_avariado",
+            )
+
             if st.form_submit_button("💾 Salvar Produto", type="primary"):
                 if nome.strip():
-                    adicionar_produto(nome, lote, qtd, preco_custo, validade, ean, preco_venda if preco_venda > 0 else None)
+                    adicionar_produto(
+                        nome,
+                        lote,
+                        qtd,
+                        preco_custo,
+                        validade,
+                        ean,
+                        preco_venda if preco_venda > 0 else None,
+                        avariado=eh_avariado_cad,
+                    )
                     st.session_state["limpar_form_cadastro"] = True
                     st.toast(f"'{nome}' cadastrado com sucesso!", icon="✅")
                     st.rerun()
                 else:
                     st.error("Preencha o nome do produto.")
+
+    with aba_avaria_perda:
+        st.caption("Use esta aba para registrar **perdas imediatas por avaria** (pacote rasgado, lata estufada, produto vazando ou quebrado na loja que não pode ir para venda).")
+        col_av1, col_av2 = st.columns([2.2, 1.8])
+        with col_av1:
+            av_ean = st.text_input(
+                "📟 Código de Barras / EAN do item avariado (opcional):",
+                placeholder="Bipe o item avariado aqui...",
+                key="av_ean",
+                on_change=on_avaria_ean_bipado,
+            )
+        with col_av2:
+            st.write("")
+            st.write("")
+            lbl_cam_av = "⏹️ Fechar Câmera Avaria" if st.session_state["scanner_avaria_ativo"] else "📷 Bipar Item Avariado"
+            if st.button(lbl_cam_av, key="btn_cam_avaria", use_container_width=True, type="secondary" if st.session_state["scanner_avaria_ativo"] else "primary"):
+                st.session_state["scanner_avaria_ativo"] = not st.session_state["scanner_avaria_ativo"]
+                st.rerun()
+
+        if st.session_state["scanner_avaria_ativo"]:
+            renderizar_leitor_ao_vivo(alvo_placeholder="bipe o item avariado", widget_id="reader_avaria")
+
+        opcoes_lotes_avaria = {"➕ Lançamento avulso (não descontar de lote cadastrado)": None}
+        for row_av in dados_processados:
+            lbl_lote_av = f"📦 Descontar do estoque: ID {row_av['ID']} — {row_av['Produto']} (Lote: {row_av['Lote']} | Disp: {row_av['Qtd']} un.)"
+            opcoes_lotes_avaria[lbl_lote_av] = row_av
+
+        lote_vinculado_lbl = st.selectbox(
+            "Origem do estoque avariado:",
+            list(opcoes_lotes_avaria.keys()),
+            key="sel_origem_avaria",
+        )
+        lote_vinculado_obj = opcoes_lotes_avaria[lote_vinculado_lbl]
+
+        with st.form("form_registro_avaria_direta"):
+            if lote_vinculado_obj is not None:
+                av_c1, av_c2, av_c3 = st.columns([1.2, 2.2, 2.6])
+                av_qtd = av_c1.number_input(
+                    "Qtd avariada *",
+                    min_value=1,
+                    max_value=int(lote_vinculado_obj["Qtd"]),
+                    value=1,
+                    step=1,
+                )
+                av_tipo = av_c2.selectbox(
+                    "Tipo de avaria *",
+                    [
+                        "Embalagem rasgada / furada",
+                        "Lata amassada / estufada",
+                        "Produto vazando / quebrado",
+                        "Avaria no transporte / descarga",
+                        "Outro dano físico",
+                    ],
+                )
+                av_obs = av_c3.text_input("Observação (opcional)", placeholder="Ex: Caiu na reposição do corredor 3")
+                av_nome_final = lote_vinculado_obj["Produto"]
+                av_custo_final = float(lote_vinculado_obj["Custo Unit. (R$)"])
+            else:
+                if PODE_VER_CUSTOS:
+                    av_c1, av_c2, av_c3, av_c4 = st.columns([2.8, 1.0, 1.4, 2.0])
+                    av_nome_final = av_c1.text_input("Nome do Produto Avariado *", key="av_nome")
+                    av_qtd = av_c2.number_input("Qtd *", min_value=1, value=1, step=1)
+                    av_custo_final = av_c3.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="av_custo")
+                    av_tipo = av_c4.selectbox(
+                        "Tipo de avaria *",
+                        [
+                            "Embalagem rasgada / furada",
+                            "Lata amassada / estufada",
+                            "Produto vazando / quebrado",
+                            "Avaria no transporte / descarga",
+                            "Outro dano físico",
+                        ],
+                    )
+                else:
+                    av_c1, av_c2, av_c3 = st.columns([3.2, 1.2, 2.4])
+                    av_nome_final = av_c1.text_input("Nome do Produto Avariado *", key="av_nome")
+                    av_qtd = av_c2.number_input("Qtd *", min_value=1, value=1, step=1)
+                    av_tipo = av_c3.selectbox(
+                        "Tipo de avaria *",
+                        [
+                            "Embalagem rasgada / furada",
+                            "Lata amassada / estufada",
+                            "Produto vazando / quebrado",
+                            "Avaria no transporte / descarga",
+                            "Outro dano físico",
+                        ],
+                    )
+                    av_custo_final = st.session_state.get("av_custo", 0.0)
+                av_obs = st.text_input("Observação (opcional)", placeholder="Ex: Pacote de arroz furado na gôndola")
+
+            if st.form_submit_button("⚠️ Registrar Perda por Avaria", type="primary"):
+                if str(av_nome_final or "").strip():
+                    registrar_avaria_perda_direta(
+                        nome=av_nome_final,
+                        qtd=av_qtd,
+                        preco_custo=av_custo_final,
+                        tipo_avaria=av_tipo,
+                        observacao=av_obs,
+                        ean=av_ean,
+                        lote_existente=lote_vinculado_obj,
+                    )
+                    st.session_state["limpar_form_avaria"] = True
+                    st.toast(f"Avaria de {av_qtd} un. registrada no relatório!", icon="⚠️")
+                    st.rerun()
+                else:
+                    st.error("Informe o nome do produto avariado.")
 
     if aba_lote is not None:
         with aba_lote:
@@ -1770,7 +2026,7 @@ if dados_processados:
     if PODE_ENVIAR_TELEGRAM:
         col_acao1, col_acao2 = st.columns([3, 1])
         with col_acao1:
-            if st.button("📲 Enviar Alerta Crítico (≤ 30 dias) no Telegram", use_container_width=True):
+            if st.button("📲 Enviar Alerta Crítico (≤ 30 dias / Avarias) no Telegram", use_container_width=True):
                 ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
                 if ok:
                     st.toast(msg, icon="✅")
@@ -1779,7 +2035,7 @@ if dados_processados:
                     st.warning(msg)
 
         with col_acao2:
-            df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em"])
+            df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em", "Avariado"])
             csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
             st.download_button(
                 label="📥 Baixar Planilha (Excel/CSV)",
@@ -1793,7 +2049,15 @@ if dados_processados:
     termo_busca = col_busca.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
     filtro_status = col_filtro.selectbox(
         "Filtrar por situação:",
-        ["Todos", "Apenas Críticos (≤ 30 dias)", "🔴 VENCIDO", "🟠 URGENTE (≤ 7d)", "🟡 ATENÇÃO (≤ 30d)", "🟢 OK"]
+        [
+            "Todos",
+            "Apenas Críticos (≤ 30 dias) e Avariados",
+            "🔴 VENCIDO",
+            "🟣 AVARIADO (Promoção)",
+            "🟠 URGENTE (≤ 7d)",
+            "🟡 ATENÇÃO (≤ 30d)",
+            "🟢 OK",
+        ]
     )
 
     df_filtrado = df.copy()
@@ -1804,8 +2068,8 @@ if dados_processados:
         )
         df_filtrado = df_filtrado[mask]
 
-    if filtro_status == "Apenas Críticos (≤ 30 dias)":
-        df_filtrado = df_filtrado[df_filtrado["Dias Restantes"] <= 30]
+    if filtro_status == "Apenas Críticos (≤ 30 dias) e Avariados":
+        df_filtrado = df_filtrado[(df_filtrado["Dias Restantes"] <= 30) | (df_filtrado["Avariado"] == True)]
     elif filtro_status != "Todos":
         df_filtrado = df_filtrado[df_filtrado["Status"] == filtro_status]
 
@@ -1905,7 +2169,7 @@ if dados_processados:
                 st.warning("Marque pelo menos 1 item na coluna 'Imprimir?' para gerar o PDF.")
 else:
     df = pd.DataFrame()
-    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Novo Produto' acima para começar.")
+    st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Produto' acima para começar.")
 
 st.divider()
 
@@ -1957,6 +2221,7 @@ if nomes_abas:
                     [
                         "Vendido em Promoção (Prejuízo Evitado)",
                         "Vendido (Preço Normal)",
+                        "Avaria / Embalagem Danificada (Perda)",
                         "Perda / Vencido / Descarte",
                         "Ajuste de Inventário",
                     ],
@@ -2007,6 +2272,10 @@ if nomes_abas:
                     novo_custo = e4.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
                     nova_venda = e5.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
                     nova_validade = e6.date_input("Validade", value=dados_item["Validade_ISO"])
+                    novo_avariado = st.checkbox(
+                        "📦 Marcar como Produto Avariado (destinar para promoção)",
+                        value=bool(dados_item["Avariado"]),
+                    )
 
                     if st.form_submit_button("✅ Salvar Alterações", type="primary"):
                         if novo_nome.strip():
@@ -2019,8 +2288,9 @@ if nomes_abas:
                                 nova_validade,
                                 nova_venda if nova_venda > 0 else None,
                                 novo_ean,
+                                avariado=novo_avariado,
                             )
-                            st.success("Produto e EAN atualizados com sucesso!")
+                            st.success("Produto atualizado com sucesso!")
                             st.rerun()
                         else:
                             st.error("O nome do produto não pode ficar em branco.")
@@ -2060,8 +2330,9 @@ if nomes_abas:
                 evitado_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["valor_total"].sum())
                 qtd_evitado_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["quantidade"].sum())
 
-                perda_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Perda", na=False)]["valor_total"].sum())
-                qtd_perda_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Perda", na=False)]["quantidade"].sum())
+                mask_perdas_mes = baixas_mes["motivo"].astype(str).str.contains("Perda|Avaria", na=False)
+                perda_mes = float(baixas_mes[mask_perdas_mes]["valor_total"].sum())
+                qtd_perda_mes = int(baixas_mes[mask_perdas_mes]["quantidade"].sum())
 
                 normal_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Normal", na=False)]["valor_total"].sum())
                 entradas_mes = float(df_mes[df_mes["acao"].isin(["CADASTRO", "IMPORTACAO_LOTE"])]["valor_total"].sum())
@@ -2071,23 +2342,23 @@ if nomes_abas:
 
                 rm1, rm2, rm3, rm4 = st.columns(4)
                 rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
-                rm2.metric("📉 Perda / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
-                rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico que foi salvo em promoção em vez de virar perda.")
+                rm2.metric("📉 Perda / Avaria / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
+                rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
                 rm4.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}", delta=f"R$ {normal_mes:,.2f} venda normal")
 
                 st.divider()
 
-                st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas)**")
+                st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas e Avarias)**")
                 baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
                 if not baixas_todas.empty:
                     baixas_todas["Prejuízo Evitado (R$)"] = baixas_todas.apply(
                         lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
                     )
-                    baixas_todas["Perda / Descarte (R$)"] = baixas_todas.apply(
-                        lambda r: r["valor_total"] if "Perda" in str(r.get("motivo") or "") else 0.0, axis=1
+                    baixas_todas["Perda / Avaria (R$)"] = baixas_todas.apply(
+                        lambda r: r["valor_total"] if ("Perda" in str(r.get("motivo") or "") or "Avaria" in str(r.get("motivo") or "")) else 0.0, axis=1
                     )
                     df_evolucao = (
-                        baixas_todas.groupby("Mes_Ano", as_index=True)[["Prejuízo Evitado (R$)", "Perda / Descarte (R$)"]]
+                        baixas_todas.groupby("Mes_Ano", as_index=True)[["Prejuízo Evitado (R$)", "Perda / Avaria (R$)"]]
                         .sum()
                         .sort_index()
                     )
@@ -2098,8 +2369,8 @@ if nomes_abas:
 
                 col_rk1, col_rk2 = st.columns(2)
                 with col_rk1:
-                    st.markdown(f"**🔴 Maiores Perdas em {mapa_meses[mes_escolhido]}**")
-                    df_perdas_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Perda", na=False)]
+                    st.markdown(f"**🔴 Maiores Perdas & Avarias em {mapa_meses[mes_escolhido]}**")
+                    df_perdas_prod = baixas_mes[mask_perdas_mes]
                     if not df_perdas_prod.empty:
                         top_perdas = (
                             df_perdas_prod.groupby("produto_nome", as_index=False)
@@ -2115,7 +2386,7 @@ if nomes_abas:
                             column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
                         )
                     else:
-                        st.success("Nenhuma perda registrada neste mês!")
+                        st.success("Nenhuma perda ou avaria registrada neste mês!")
 
                 with col_rk2:
                     st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
