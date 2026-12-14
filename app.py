@@ -1,4 +1,4 @@
-import streamlit as st
+codigo_atualizado = r'''import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
 import requests
@@ -7,14 +7,100 @@ from fpdf import FPDF
 from supabase import create_client
 from datetime import datetime, date, timedelta
 
-st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
+st.set_page_config(
+    page_title="ValidadePro | Gestão de Estoque",
+    page_icon="📅",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
 
-# --- ESTILO VISUAL LIMPO (ESCONDE MENU TÉCNICO DO STREAMLIT) ---
+# --- ESTILO VISUAL MOBILE-FIRST & LIMPO (ESCONDE MENU TÉCNICO DO STREAMLIT) ---
 st.markdown("""
     <style>
         #MainMenu {visibility: hidden;}
         footer {visibility: hidden;}
         header {visibility: hidden;}
+
+        .block-container {
+            padding-top: 1rem !important;
+            padding-bottom: 4.5rem !important;
+        }
+
+        /* Área de toque confortável (>= 48px) para uso com uma mão na gôndola */
+        .stButton > button {
+            min-height: 48px !important;
+            border-radius: 12px !important;
+            font-weight: 700 !important;
+        }
+
+        div[data-baseweb="input"] input,
+        div[data-baseweb="select"] > div {
+            min-height: 44px !important;
+            border-radius: 10px !important;
+        }
+
+        /* Cards de alto contraste para leitura sob luz de loja sem rolagem lateral */
+        .vp-mobile-card {
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-left: 6px solid #1D8A5A;
+            border-radius: 14px;
+            padding: 13px 15px;
+            margin-bottom: 10px;
+            color: #13222E;
+            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+        }
+        .vp-card-vencido {
+            border-left-color: #DC2626;
+            background: #FEF2F2;
+        }
+        .vp-card-avariado {
+            border-left-color: #7C3AED;
+            background: #F5F3FF;
+        }
+        .vp-card-urgente {
+            border-left-color: #EA580C;
+            background: #FFF7ED;
+        }
+        .vp-card-atencao {
+            border-left-color: #D97706;
+            background: #FFFBEB;
+        }
+        .vp-card-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 6px;
+        }
+        .vp-status-badge {
+            font-size: 0.78rem;
+            font-weight: 800;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: #F1F5F9;
+            color: #13222E;
+        }
+        .vp-prod-title {
+            font-size: 1.05rem;
+            font-weight: 800;
+            color: #13222E;
+            margin: 2px 0 4px 0;
+        }
+        .vp-prod-meta {
+            font-size: 0.85rem;
+            color: #475569;
+        }
+        .vp-promo-box {
+            margin-top: 8px;
+            padding: 7px 10px;
+            border-radius: 8px;
+            background: #ECFDF5;
+            color: #065F46;
+            font-size: 0.86rem;
+            font-weight: 700;
+        }
     </style>
 """, unsafe_allow_html=True)
 
@@ -448,7 +534,7 @@ def verificar_login():
             st.session_state["sessao_vp"] = sessao_obj
             return True
 
-    col_esq, col_centro, col_dir = st.columns([1, 2.2, 1])
+    col_esq, col_centro, col_dir = st.columns([0.2, 2.6, 0.2])
     with col_centro:
         st.title("📅 ValidadePro")
         st.subheader("Acesso ao Sistema")
@@ -541,7 +627,7 @@ def _executar_update_com_fallback_saas(tabela, reg_id, dados_completos, campos_o
             return False, str(err2)
 
 def renderizar_painel_super_admin(sessao):
-    col_t, col_s = st.columns([5, 1])
+    col_t, col_s = st.columns([4, 1])
     col_t.title("👑 ValidadePro — Gestão de Clientes & Mensalidades")
     col_t.caption("Painel Super-Admin • Acesso Completo Liberado para Todos os Clientes • Controle de Mensalidades e Bloqueios")
 
@@ -633,10 +719,12 @@ def renderizar_painel_super_admin(sessao):
 
     mrr_total = mrr_lojas + mrr_redes
 
-    k1, k2, k3, k4, k5 = st.columns(5)
+    k1, k2, k3 = st.columns(3)
     k1.metric("🏪 Lojas Ativas", f"{lojas_ativas} / {len(todas_lojas)}")
     k2.metric("🏢 Redes Ativas", f"{redes_ativas} / {len(todas_redes)}")
     k3.metric("💰 Receita Mensal", f"R$ {mrr_total:,.2f}")
+
+    k4, k5 = st.columns(2)
     k4.metric("⚠️ Vencidas / ≤ 5 dias", lojas_vencidas_ou_alertas)
     k5.metric("👥 Usuários Totais", len(todos_usuarios))
 
@@ -668,7 +756,7 @@ def renderizar_painel_super_admin(sessao):
             loja_alvo = mapa_lojas_edit[loja_sel_lbl]
             id_lj = int(loja_alvo["id"])
 
-            b_ren, b_tog, b_ent, b_del = st.columns(4)
+            b_ren, b_tog = st.columns(2)
             if b_ren.button("💳 Renovar +30 Dias", key=f"sa_ren_lj_{id_lj}", use_container_width=True, type="primary"):
                 venc_atual_raw = loja_alvo.get("vencimento_assinatura")
                 base_data = date.today()
@@ -701,6 +789,7 @@ def renderizar_painel_super_admin(sessao):
                 st.toast(f"Status de {loja_alvo['nome_loja']} alterado!", icon="✅")
                 st.rerun()
 
+            b_ent, b_del = st.columns(2)
             if b_ent.button("🔑 Acessar Painel da Loja", key=f"sa_ent_lj_{id_lj}", use_container_width=True):
                 st.session_state["sessao_vp"] = {
                     "tipo": "loja",
@@ -727,13 +816,14 @@ def renderizar_painel_super_admin(sessao):
                     st.rerun()
 
             with st.form(f"form_sa_editar_loja_{id_lj}"):
-                e1, e2, e3, e4 = st.columns([2.4, 1.4, 1.4, 1.8])
+                e1, e2 = st.columns([2, 1])
                 ed_nome_lj = e1.text_input("Nome da Loja *", value=loja_alvo["nome_loja"])
                 ed_cod_lj = e2.text_input("Código de Acesso *", value=str(loja_alvo.get("codigo_loja") or loja_alvo["id"]))
+
+                e3, e4 = st.columns(2)
                 ed_senha_lj = e3.text_input("Senha Admin da Loja *", value=str(loja_alvo.get("senha") or ""))
                 ed_tg_lj = e4.text_input("Telegram Chat ID", value=str(loja_alvo.get("telegram_chat_id") or ""))
 
-                e5, e6, e7 = st.columns([2.4, 1.8, 1.8])
                 opcoes_rede_vinculo = {"Sem Rede (Loja Avulsa)": None}
                 for rd in todas_redes:
                     opcoes_rede_vinculo[f"{rd['nome_rede']} (ID {rd['id']})"] = rd["id"]
@@ -743,8 +833,9 @@ def renderizar_painel_super_admin(sessao):
                     if val_r == rede_atual_id:
                         idx_rede_atual = idx_r
                         break
-                ed_rede_lbl = e5.selectbox("Rede / Matriz vinculada", list(opcoes_rede_vinculo.keys()), index=idx_rede_atual)
+                ed_rede_lbl = st.selectbox("Rede / Matriz vinculada", list(opcoes_rede_vinculo.keys()), index=idx_rede_atual)
 
+                e6, e7 = st.columns(2)
                 ed_valor_lj = e6.number_input("Mensalidade (R$)", min_value=0.0, value=float(loja_alvo.get("valor_mensal") or 99.90), step=10.0, format="%.2f")
 
                 venc_padrao_ed = date.today() + timedelta(days=30)
@@ -755,7 +846,7 @@ def renderizar_painel_super_admin(sessao):
                         pass
                 ed_venc_lj = e7.date_input("Vencimento Mensalidade", value=venc_padrao_ed)
 
-                if st.form_submit_button("💾 Salvar Alterações da Loja", type="primary"):
+                if st.form_submit_button("💾 Salvar Alterações da Loja", type="primary", use_container_width=True):
                     if ed_nome_lj.strip() and ed_cod_lj.strip() and ed_senha_lj.strip():
                         payload_up = {
                             "nome_loja": ed_nome_lj.strip(),
@@ -803,7 +894,7 @@ def renderizar_painel_super_admin(sessao):
             rede_alvo = mapa_redes_edit[rede_sel_lbl]
             id_rd = int(rede_alvo["id"])
 
-            r_ren, r_tog, r_ent = st.columns(3)
+            r_ren, r_tog = st.columns(2)
             if r_ren.button("💳 Renovar Rede +30 Dias", key=f"sa_ren_rd_{id_rd}", use_container_width=True, type="primary"):
                 venc_r_raw = rede_alvo.get("vencimento_assinatura")
                 base_r = date.today()
@@ -837,7 +928,7 @@ def renderizar_painel_super_admin(sessao):
                 st.rerun()
 
             filiais_da_rede = [f for f in todas_lojas if f.get("rede_id") == id_rd and f.get("ativo", True)]
-            if r_ent.button("🏢 Abrir Painel da Matriz", key=f"sa_ent_rd_{id_rd}", disabled=not filiais_da_rede, use_container_width=True):
+            if st.button("🏢 Abrir Painel da Matriz", key=f"sa_ent_rd_{id_rd}", disabled=not filiais_da_rede, use_container_width=True):
                 st.session_state["sessao_vp"] = {
                     "tipo": "rede",
                     "rede": rede_alvo,
@@ -849,9 +940,11 @@ def renderizar_painel_super_admin(sessao):
                 st.rerun()
 
             with st.form(f"form_sa_editar_rede_{id_rd}"):
-                rc1, rc2, rc3, rc4, rc5 = st.columns([2.4, 1.4, 1.4, 1.5, 1.5])
+                rc1, rc2 = st.columns([2, 1])
                 ed_nome_rd = rc1.text_input("Nome da Rede *", value=rede_alvo["nome_rede"])
                 ed_cod_rd = rc2.text_input("Código da Rede *", value=str(rede_alvo.get("codigo_rede") or rede_alvo["id"]))
+
+                rc3, rc4, rc5 = st.columns(3)
                 ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
                 ed_valor_rd = rc4.number_input("Mensalidade Rede (R$)", min_value=0.0, value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0, format="%.2f")
                 venc_r_ed = date.today() + timedelta(days=30)
@@ -862,7 +955,7 @@ def renderizar_painel_super_admin(sessao):
                         pass
                 ed_venc_rd = rc5.date_input("Vencimento Rede", value=venc_r_ed)
 
-                if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary"):
+                if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary", use_container_width=True):
                     if ed_nome_rd.strip() and ed_cod_rd.strip() and ed_senha_rd.strip():
                         payload_rd = {
                             "nome_rede": ed_nome_rd.strip(),
@@ -892,14 +985,14 @@ def renderizar_painel_super_admin(sessao):
     # --- ABA 3: CADASTRAR NOVA LOJA OU REDE ---
     with aba_sa_novo:
         st.info("✅ **Acesso Único Completo:** todas as lojas e redes cadastradas já recebem 100% das funcionalidades liberadas automaticamente.")
-        col_novo_lj, col_novo_rd = st.columns(2)
+        aba_n_lj, aba_n_rd = st.tabs(["🏪 Nova Loja / Filial", "🏢 Nova Rede / Matriz"])
 
-        with col_novo_lj:
-            st.subheader("🏪 Nova Loja / Filial")
+        with aba_n_lj:
             with st.form("form_sa_nova_loja"):
                 nl_nome = st.text_input("Nome do Mercado / Loja *", placeholder="Ex: Supermercado Bom Preço")
-                nl_cod = st.text_input("Código de Login da Loja *", placeholder="Ex: bompreco")
-                nl_senha = st.text_input("Senha Admin da Loja *", placeholder="Ex: 123456")
+                c_l1, c_l2 = st.columns(2)
+                nl_cod = c_l1.text_input("Código de Login da Loja *", placeholder="Ex: bompreco")
+                nl_senha = c_l2.text_input("Senha Admin da Loja *", placeholder="Ex: 123456")
                 nl_tg = st.text_input("Chat ID Telegram (opcional)", placeholder="Ex: -100123456789")
 
                 opcoes_rd_novo = {"Sem Rede (Loja Avulsa)": None}
@@ -938,12 +1031,12 @@ def renderizar_painel_super_admin(sessao):
                     else:
                         st.error("Preencha Nome, Código de Login e Senha.")
 
-        with col_novo_rd:
-            st.subheader("🏢 Nova Rede / Matriz")
+        with aba_n_rd:
             with st.form("form_sa_nova_rede"):
                 nr_nome = st.text_input("Nome da Rede *", placeholder="Ex: Grupo SuperCenter")
-                nr_cod = st.text_input("Código de Login da Rede *", placeholder="Ex: supercenter")
-                nr_senha = st.text_input("Senha da Matriz *", placeholder="Ex: matriz2026")
+                c_r1, c_r2 = st.columns(2)
+                nr_cod = c_r1.text_input("Código de Login da Rede *", placeholder="Ex: supercenter")
+                nr_senha = c_r2.text_input("Senha da Matriz *", placeholder="Ex: matriz2026")
 
                 r_vl, r_vc = st.columns(2)
                 nr_valor = r_vl.number_input("Valor Mensalidade (R$)", min_value=0.0, value=299.90, step=25.0, format="%.2f")
@@ -988,12 +1081,12 @@ def renderizar_painel_rede(sessao):
     tem_retorno_sa = "retorno_super_admin" in sessao and sessao["retorno_super_admin"] is not None
 
     if tem_retorno_sa:
-        col_t, col_voltar_sa, col_s = st.columns([4.4, 1.5, 1])
+        col_t, col_voltar_sa, col_s = st.columns([3.5, 1.5, 1])
         if col_voltar_sa.button("👑 Super-Admin", use_container_width=True):
             st.session_state["sessao_vp"] = sessao["retorno_super_admin"]
             st.rerun()
     else:
-        col_t, col_s = st.columns([5, 1])
+        col_t, col_s = st.columns([4.5, 1])
 
     col_t.title(f"🏢 {rede['nome_rede']} — Painel Executivo")
     col_t.caption(f"Visão Consolidada Multi-Loja • {len(filiais)} filial(is) conectada(s)")
@@ -1130,10 +1223,12 @@ def renderizar_painel_rede(sessao):
         if a.get("acao") == "BAIXA" and ("Perda" in str(a.get("motivo") or "") or "Avaria" in str(a.get("motivo") or ""))
     )
 
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1, k2, k3 = st.columns(3)
     k1.metric("📦 Lotes Ativos", total_lotes)
     k2.metric("🔴 Vencidos", vencidos)
     k3.metric("🟠 Urgentes / Avarias", urgentes)
+
+    k4, k5, k6 = st.columns(3)
     k4.metric("🟡 Atenção (≤30d)", atencao)
     k5.metric("💰 Capital em Risco", f"R$ {risco_30d:,.2f}")
     k6.metric(
@@ -1167,10 +1262,9 @@ def renderizar_painel_rede(sessao):
     )
 
     with st.expander("🔑 Acessar Operação de uma Filial Específica"):
-        col_f1, col_f2 = st.columns([3, 1])
         mapa_filiais_obj = {f"{f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})": f for f in filiais}
-        filial_escolhida_label = col_f1.selectbox("Escolha a filial para abrir o painel operacional:", list(mapa_filiais_obj.keys()))
-        if col_f2.button("Abrir Filial ➡️", use_container_width=True, type="primary"):
+        filial_escolhida_label = st.selectbox("Escolha a filial para abrir o painel operacional:", list(mapa_filiais_obj.keys()))
+        if st.button("Abrir Filial ➡️", use_container_width=True, type="primary"):
             f_obj = mapa_filiais_obj[filial_escolhida_label]
             st.session_state["sessao_vp"] = {
                 "tipo": "loja",
@@ -1922,17 +2016,17 @@ tem_retorno_rede = "retorno_rede" in sessao_atual and sessao_atual["retorno_rede
 tem_retorno_sa = "retorno_super_admin" in sessao_atual and sessao_atual["retorno_super_admin"] is not None
 
 if tem_retorno_rede:
-    col_tit, col_voltar, col_sair = st.columns([4.5, 1.3, 1])
+    col_tit, col_voltar, col_sair = st.columns([3.5, 1.4, 1])
     if col_voltar.button("🏢 Voltar p/ Rede", use_container_width=True):
         st.session_state["sessao_vp"] = sessao_atual["retorno_rede"]
         st.rerun()
 elif tem_retorno_sa:
-    col_tit, col_voltar, col_sair = st.columns([4.4, 1.5, 1])
+    col_tit, col_voltar, col_sair = st.columns([3.5, 1.5, 1])
     if col_voltar.button("👑 Super-Admin", use_container_width=True):
         st.session_state["sessao_vp"] = sessao_atual["retorno_super_admin"]
         st.rerun()
 else:
-    col_tit, col_sair = st.columns([5, 1])
+    col_tit, col_sair = st.columns([4.5, 1])
 
 col_tit.title(f"📅 {loja['nome_loja']}")
 col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario['nome']}** ({LABELS_CARGO.get(CARGO, CARGO)})")
@@ -2039,18 +2133,22 @@ perda_descarte_total = sum(
 
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
 if PODE_VER_CUSTOS:
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
+    k1, k2, k3 = st.columns(3)
     k1.metric("📦 Total de Lotes", len(dados_processados), delta=f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else None, delta_color="off")
     k2.metric("🔴 Vencidos", qtd_vencidos)
     k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
+
+    k4, k5, k6 = st.columns(3)
     k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
     k5.metric("💰 Risco (≤ 30d / Avaria)", f"R$ {risco_financeiro_30d:,.2f}")
     k6.metric("🛡️ Prejuízo Evitado", f"R$ {prejuizo_evitado_total:,.2f}", delta=f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else None, delta_color="inverse")
 else:
-    k1, k2, k3, k4, k5 = st.columns(5)
+    k1, k2, k3 = st.columns(3)
     k1.metric("📦 Total de Lotes", len(dados_processados))
     k2.metric("🔴 Vencidos", qtd_vencidos)
     k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
+
+    k4, k5 = st.columns(2)
     k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
     k5.metric("🟣 Avariados", qtd_avariados)
 
@@ -2091,24 +2189,19 @@ def log_corresponde_ao_produto(log, nome_prod, ean_prod):
     return False
 
 with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última Entrada e Baixa Rápida)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
-    col_q1, col_q2, col_q3 = st.columns([2.6, 1.3, 1.1])
-    with col_q1:
-        termo_consulta = st.text_input(
-            "Pesquisar por EAN, Cód. Reduzido (ID) ou Nome:",
-            placeholder="Consulte aqui por EAN, ID ou nome...",
-            key="consulta_gondola_input",
-            on_change=on_consulta_gondola_alterada,
-        )
+    termo_consulta = st.text_input(
+        "Pesquisar por EAN, Cód. Reduzido (ID) ou Nome:",
+        placeholder="Consulte aqui por EAN, ID ou nome...",
+        key="consulta_gondola_input",
+        on_change=on_consulta_gondola_alterada,
+    )
+    col_q2, col_q3 = st.columns(2)
     with col_q2:
-        st.write("")
-        st.write("")
         lbl_cam_q = "⏹️ Fechar Câmera" if st.session_state["scanner_consulta_ativo"] else "📷 Bipar Item"
         if st.button(lbl_cam_q, key="btn_cam_consulta", use_container_width=True, type="secondary" if st.session_state["scanner_consulta_ativo"] else "primary"):
             st.session_state["scanner_consulta_ativo"] = not st.session_state["scanner_consulta_ativo"]
             st.rerun()
     with col_q3:
-        st.write("")
-        st.write("")
         if st.button("🔄 Nova Pesquisa", key="btn_nova_pesquisa", use_container_width=True):
             st.session_state["limpar_consulta_gondola"] = True
             st.rerun()
@@ -2251,15 +2344,14 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                         )
 
                     with st.form(f"form_baixa_rapida_q_{lote_alvo_q['ID']}"):
-                        bq1, bq2, bq3 = st.columns([1.1, 2.3, 2.4])
-                        qtd_baixa_q = bq1.number_input(
+                        qtd_baixa_q = st.number_input(
                             "Qtd a baixar",
                             min_value=1,
                             max_value=int(lote_alvo_q["Qtd"]),
                             value=1,
                             step=1,
                         )
-                        motivo_baixa_q = bq2.selectbox(
+                        motivo_baixa_q = st.selectbox(
                             "Motivo da baixa *",
                             [
                                 "Vendido em Promoção (Prejuízo Evitado)",
@@ -2269,7 +2361,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                                 "Ajuste de Inventário",
                             ],
                         )
-                        obs_baixa_q = bq3.text_input(
+                        obs_baixa_q = st.text_input(
                             "Observação (opcional)",
                             placeholder="Ex: Baixa rápida na gôndola",
                         )
@@ -2287,6 +2379,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("limpar_form_cadastro", False)
 st.session_state.setdefault("ultimo_ean_buscado", "")
+st.session_state.setdefault("cad_validade_data", date.today() + timedelta(days=15))
 
 st.session_state.setdefault("scanner_avaria_ativo", False)
 st.session_state.setdefault("limpar_form_avaria", False)
@@ -2299,6 +2392,7 @@ if st.session_state["limpar_form_cadastro"]:
     st.session_state["cad_custo"] = 0.0
     st.session_state["cad_venda"] = 0.0
     st.session_state["cad_avariado"] = False
+    st.session_state["cad_validade_data"] = date.today() + timedelta(days=15)
     st.session_state["ultimo_ean_buscado"] = ""
     st.session_state["limpar_form_cadastro"] = False
 else:
@@ -2348,41 +2442,44 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
         aba_lote = None
 
     with aba_unit:
-        col_ean_usb, col_cam_btn = st.columns([2.2, 1.8])
-        with col_ean_usb:
-            ean = st.text_input(
-                "📟 Código de Barras / EAN (Leitor ao vivo, USB ou digite):",
-                placeholder="Bipe aqui ou abra o leitor ao vivo...",
-                key="cad_ean",
-                on_change=on_ean_digitado_ou_bipado,
-            )
+        ean = st.text_input(
+            "📟 Código de Barras / EAN (Leitor ao vivo, USB ou digite):",
+            placeholder="Bipe aqui ou abra o leitor ao vivo...",
+            key="cad_ean",
+            on_change=on_ean_digitado_ou_bipado,
+        )
 
-        with col_cam_btn:
-            st.write("")
-            st.write("")
-            label_cam = "⏹️ Fechar Leitor ao Vivo" if st.session_state["scanner_ativo"] else "📷 Abrir Leitor ao Vivo"
-            if st.button(label_cam, use_container_width=True, type="secondary" if st.session_state["scanner_ativo"] else "primary"):
-                st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
-                st.rerun()
+        label_cam = "⏹️ Fechar Leitor ao Vivo" if st.session_state["scanner_ativo"] else "📷 Abrir Leitor ao Vivo"
+        if st.button(label_cam, use_container_width=True, type="secondary" if st.session_state["scanner_ativo"] else "primary"):
+            st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
+            st.rerun()
 
         if st.session_state["scanner_ativo"]:
             renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad")
 
+        st.caption("Atalhos rápidos de validade (toque rápido na gôndola):")
+        at1, at2, at3, at4 = st.columns(4)
+        if at1.button("+5d", key="btn_at_5d", use_container_width=True):
+            st.session_state["cad_validade_data"] = date.today() + timedelta(days=5)
+        if at2.button("+15d", key="btn_at_15d", use_container_width=True):
+            st.session_state["cad_validade_data"] = date.today() + timedelta(days=15)
+        if at3.button("+30d", key="btn_at_30d", use_container_width=True):
+            st.session_state["cad_validade_data"] = date.today() + timedelta(days=30)
+        if at4.button("+60d", key="btn_at_60d", use_container_width=True):
+            st.session_state["cad_validade_data"] = date.today() + timedelta(days=60)
+
         with st.form("form_cadastro", clear_on_submit=False):
+            nome = st.text_input("Nome do Produto *", key="cad_nome")
+            c_lote, c_qtd, c_val = st.columns([2, 1, 1.6])
+            lote = c_lote.text_input("Lote (opcional)", key="cad_lote")
+            qtd = c_qtd.number_input("Qtd *", min_value=1, value=1, step=1)
+            validade = c_val.date_input("Validade *", value=st.session_state["cad_validade_data"])
+
             if PODE_VER_CUSTOS:
-                c1, c2, c3, c4, c5, c6 = st.columns([3.2, 1.5, 1, 1.4, 1.4, 1.8])
-                nome = c1.text_input("Nome do Produto *", key="cad_nome")
-                lote = c2.text_input("Lote (opcional)", key="cad_lote")
-                qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
-                preco_custo = c4.number_input("Custo (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
-                preco_venda = c5.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
-                validade = c6.date_input("Validade *", value=date.today())
+                c_custo, c_venda = st.columns(2)
+                preco_custo = c_custo.number_input("Custo (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
+                preco_venda = c_venda.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
             else:
-                c1, c2, c3, c4 = st.columns([3.6, 1.8, 1.2, 2])
-                nome = c1.text_input("Nome do Produto *", key="cad_nome")
-                lote = c2.text_input("Lote (opcional)", key="cad_lote")
-                qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
-                validade = c4.date_input("Validade *", value=date.today())
                 preco_custo = st.session_state.get("cad_custo", 0.0)
                 preco_venda = st.session_state.get("cad_venda", 0.0)
 
@@ -2391,7 +2488,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 key="cad_avariado",
             )
 
-            if st.form_submit_button("💾 Salvar Produto", type="primary"):
+            if st.form_submit_button("💾 Salvar Produto", type="primary", use_container_width=True):
                 if nome.strip():
                     adicionar_produto(
                         nome,
@@ -2411,21 +2508,16 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
     with aba_avaria_perda:
         st.caption("Use esta aba para registrar **perdas imediatas por avaria** (pacote rasgado, lata estufada, produto vazando ou quebrado na loja que não pode ir para venda).")
-        col_av1, col_av2 = st.columns([2.2, 1.8])
-        with col_av1:
-            av_ean = st.text_input(
-                "📟 Código de Barras / EAN do item avariado (opcional):",
-                placeholder="Bipe o item avariado aqui...",
-                key="av_ean",
-                on_change=on_avaria_ean_bipado,
-            )
-        with col_av2:
-            st.write("")
-            st.write("")
-            lbl_cam_av = "⏹️ Fechar Câmera Avaria" if st.session_state["scanner_avaria_ativo"] else "📷 Bipar Item Avariado"
-            if st.button(lbl_cam_av, key="btn_cam_avaria", use_container_width=True, type="secondary" if st.session_state["scanner_avaria_ativo"] else "primary"):
-                st.session_state["scanner_avaria_ativo"] = not st.session_state["scanner_avaria_ativo"]
-                st.rerun()
+        av_ean = st.text_input(
+            "📟 Código de Barras / EAN do item avariado (opcional):",
+            placeholder="Bipe o item avariado aqui...",
+            key="av_ean",
+            on_change=on_avaria_ean_bipado,
+        )
+        lbl_cam_av = "⏹️ Fechar Câmera Avaria" if st.session_state["scanner_avaria_ativo"] else "📷 Bipar Item Avariado"
+        if st.button(lbl_cam_av, key="btn_cam_avaria", use_container_width=True, type="secondary" if st.session_state["scanner_avaria_ativo"] else "primary"):
+            st.session_state["scanner_avaria_ativo"] = not st.session_state["scanner_avaria_ativo"]
+            st.rerun()
 
         if st.session_state["scanner_avaria_ativo"]:
             renderizar_leitor_ao_vivo(alvo_placeholder="bipe o item avariado", widget_id="reader_avaria")
@@ -2444,7 +2536,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
         with st.form("form_registro_avaria_direta"):
             if lote_vinculado_obj is not None:
-                av_c1, av_c2, av_c3 = st.columns([1.2, 2.2, 2.6])
+                av_c1, av_c2 = st.columns([1.2, 2.8])
                 av_qtd = av_c1.number_input(
                     "Qtd avariada *",
                     min_value=1,
@@ -2462,16 +2554,16 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                         "Outro dano físico",
                     ],
                 )
-                av_obs = av_c3.text_input("Observação (opcional)", placeholder="Ex: Caiu na reposição do corredor 3")
+                av_obs = st.text_input("Observação (opcional)", placeholder="Ex: Caiu na reposição do corredor 3")
                 av_nome_final = lote_vinculado_obj["Produto"]
                 av_custo_final = float(lote_vinculado_obj["Custo Unit. (R$)"])
             else:
+                av_nome_final = st.text_input("Nome do Produto Avariado *", key="av_nome")
                 if PODE_VER_CUSTOS:
-                    av_c1, av_c2, av_c3, av_c4 = st.columns([2.8, 1.0, 1.4, 2.0])
-                    av_nome_final = av_c1.text_input("Nome do Produto Avariado *", key="av_nome")
-                    av_qtd = av_c2.number_input("Qtd *", min_value=1, value=1, step=1)
-                    av_custo_final = av_c3.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="av_custo")
-                    av_tipo = av_c4.selectbox(
+                    av_c1, av_c2, av_c3 = st.columns([1.0, 1.4, 2.0])
+                    av_qtd = av_c1.number_input("Qtd *", min_value=1, value=1, step=1)
+                    av_custo_final = av_c2.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="av_custo")
+                    av_tipo = av_c3.selectbox(
                         "Tipo de avaria *",
                         [
                             "Embalagem rasgada / furada",
@@ -2482,10 +2574,9 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                         ],
                     )
                 else:
-                    av_c1, av_c2, av_c3 = st.columns([3.2, 1.2, 2.4])
-                    av_nome_final = av_c1.text_input("Nome do Produto Avariado *", key="av_nome")
-                    av_qtd = av_c2.number_input("Qtd *", min_value=1, value=1, step=1)
-                    av_tipo = av_c3.selectbox(
+                    av_c1, av_c2 = st.columns([1.2, 2.4])
+                    av_qtd = av_c1.number_input("Qtd *", min_value=1, value=1, step=1)
+                    av_tipo = av_c2.selectbox(
                         "Tipo de avaria *",
                         [
                             "Embalagem rasgada / furada",
@@ -2498,7 +2589,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                     av_custo_final = st.session_state.get("av_custo", 0.0)
                 av_obs = st.text_input("Observação (opcional)", placeholder="Ex: Pacote de arroz furado na gôndola")
 
-            if st.form_submit_button("⚠️ Registrar Perda por Avaria", type="primary"):
+            if st.form_submit_button("⚠️ Registrar Perda por Avaria", type="primary", use_container_width=True):
                 if str(av_nome_final or "").strip():
                     registrar_avaria_perda_direta(
                         nome=av_nome_final,
@@ -2564,35 +2655,32 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-# --- 10. TABELA PRINCIPAL, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
+# --- 10. VISUALIZAÇÃO MOBILE-FIRST (CARDS) / TABELA, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
     if PODE_ENVIAR_TELEGRAM:
-        col_acao1, col_acao2 = st.columns([3, 1])
-        with col_acao1:
-            if st.button("📲 Enviar Alerta Crítico (≤ 30 dias / Avarias) no Telegram", use_container_width=True):
-                ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
-                if ok:
-                    st.toast(msg, icon="✅")
-                    st.success(msg)
-                else:
-                    st.warning(msg)
+        if st.button("📲 Enviar Alerta Crítico (≤ 30 dias / Avarias) no Telegram", use_container_width=True):
+            ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
+            if ok:
+                st.toast(msg, icon="✅")
+                st.success(msg)
+            else:
+                st.warning(msg)
 
-        with col_acao2:
-            df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em", "Avariado"])
-            csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
-            st.download_button(
-                label="📥 Baixar Planilha (Excel/CSV)",
-                data=csv,
-                file_name=f"estoque_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.csv",
-                mime="text/csv",
-                use_container_width=True
-            )
+        df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em", "Avariado"])
+        csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
+        st.download_button(
+            label="📥 Baixar Planilha (Excel/CSV)",
+            data=csv,
+            file_name=f"estoque_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
 
-    col_busca, col_filtro = st.columns([3, 2])
-    termo_busca = col_busca.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
-    filtro_status = col_filtro.selectbox(
+    termo_busca = st.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
+    c_filt, c_vis = st.columns([2, 1])
+    filtro_status = c_filt.selectbox(
         "Filtrar por situação:",
         [
             "Todos",
@@ -2603,6 +2691,11 @@ if dados_processados:
             "🟡 ATENÇÃO (≤ 30d)",
             "🟢 OK",
         ]
+    )
+    modo_visualizacao = c_vis.selectbox(
+        "Visualização:",
+        ["📱 Cards Mobile", "📊 Tabela Completa"],
+        index=0,
     )
 
     df_filtrado = df.copy()
@@ -2618,25 +2711,59 @@ if dados_processados:
     elif filtro_status != "Todos":
         df_filtrado = df_filtrado[df_filtrado["Status"] == filtro_status]
 
-    if PODE_VER_CUSTOS:
-        colunas_visiveis = [
-            "Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)",
-            "Total Lote (R$)", "Validade", "Dias Restantes", "Ação / Etiqueta"
-        ]
-    else:
-        colunas_visiveis = [
-            "Status", "Produto", "Lote", "Qtd", "Validade", "Dias Restantes", "Ação / Etiqueta"
-        ]
+    if modo_visualizacao == "📱 Cards Mobile":
+        if df_filtrado.empty:
+            st.info("Nenhum produto encontrado para o filtro selecionado.")
+        else:
+            for _, row_c in df_filtrado.iterrows():
+                dias_c = int(row_c["Dias Restantes"])
+                if dias_c < 0:
+                    card_cls = "vp-card-vencido"
+                elif row_c["Avariado"]:
+                    card_cls = "vp-card-avariado"
+                elif dias_c <= 7:
+                    card_cls = "vp-card-urgente"
+                elif dias_c <= 30:
+                    card_cls = "vp-card-atencao"
+                else:
+                    card_cls = ""
 
-    st.dataframe(
-        df_filtrado[colunas_visiveis],
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-            "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-        }
-    )
+                custo_txt = f" • Custo: R$ {float(row_c['Custo Unit. (R$)']):,.2f}" if PODE_VER_CUSTOS else ""
+                promo_html = ""
+                if row_c["Ação / Etiqueta"] and not str(row_c["Ação / Etiqueta"]).startswith("—"):
+                    promo_html = f'<div class="vp-promo-box">{row_c["Ação / Etiqueta"]}</div>'
+
+                st.markdown(f"""
+                <div class="vp-mobile-card {card_cls}">
+                    <div class="vp-card-top">
+                        <span class="vp-status-badge">{row_c['Status']}</span>
+                        <span class="vp-prod-meta">Qtd: <b>{row_c['Qtd']}</b> • Val: <b>{row_c['Validade']}</b> ({dias_c}d)</span>
+                    </div>
+                    <div class="vp-prod-title">{row_c['Produto']}</div>
+                    <div class="vp-prod-meta">Lote: <b>{row_c['Lote']}</b>{custo_txt}</div>
+                    {promo_html}
+                </div>
+                """, unsafe_allow_html=True)
+    else:
+        if PODE_VER_CUSTOS:
+            colunas_visiveis = [
+                "Status", "Produto", "Lote", "Qtd", "Custo Unit. (R$)",
+                "Total Lote (R$)", "Validade", "Dias Restantes", "Ação / Etiqueta"
+            ]
+        else:
+            colunas_visiveis = [
+                "Status", "Produto", "Lote", "Qtd", "Validade", "Dias Restantes", "Ação / Etiqueta"
+            ]
+
+        st.dataframe(
+            df_filtrado[colunas_visiveis],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+                "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            }
+        )
 
     itens_promocao = df[df["Desconto_Pct"] > 0]
     if not itens_promocao.empty:
@@ -2753,15 +2880,14 @@ if nomes_abas:
             dados_baixa = opcoes_itens[item_escolhido_baixa]
 
             with st.form("form_baixa_motivo"):
-                b1, b2, b3 = st.columns([1.2, 2.3, 2.5])
-                qtd_baixa = b1.number_input(
+                qtd_baixa = st.number_input(
                     "Qtd a baixar",
                     min_value=1,
                     max_value=int(dados_baixa["Qtd"]),
                     value=int(dados_baixa["Qtd"]),
                     step=1,
                 )
-                motivo_baixa = b2.selectbox(
+                motivo_baixa = st.selectbox(
                     "Motivo da baixa *",
                     [
                         "Vendido em Promoção (Prejuízo Evitado)",
@@ -2771,9 +2897,9 @@ if nomes_abas:
                         "Ajuste de Inventário",
                     ],
                 )
-                obs_baixa = b3.text_input("Observação (opcional)", placeholder="Ex: Etiqueta 25% OFF na ponta de gôndola")
+                obs_baixa = st.text_input("Observação (opcional)", placeholder="Ex: Etiqueta 25% OFF na ponta de gôndola")
 
-                if st.form_submit_button("✅ Confirmar Baixa e Registrar Auditoria", type="primary"):
+                if st.form_submit_button("✅ Confirmar Baixa e Registrar Auditoria", type="primary", use_container_width=True):
                     dar_baixa_produto(dados_baixa, qtd_baixa, motivo_baixa, obs_baixa)
                     st.success(f"Baixa de {qtd_baixa} un. registrada ({motivo_baixa})!")
                     st.rerun()
@@ -2790,39 +2916,37 @@ if nomes_abas:
                     st.session_state["edit_ean_input"] = str(dados_item.get("EAN") or "").strip()
                     st.session_state["scanner_edit_ativo"] = False
 
-                col_ee1, col_ee2 = st.columns([2.4, 1.6])
-                with col_ee1:
-                    novo_ean = st.text_input(
-                        "📟 Código de Barras / EAN:",
-                        placeholder="Editar EAN aqui ou bipar...",
-                        key="edit_ean_input",
-                        on_change=on_edit_ean_alterado,
-                    )
-                with col_ee2:
-                    st.write("")
-                    st.write("")
-                    lbl_cam_edit = "⏹️ Fechar Câmera" if st.session_state["scanner_edit_ativo"] else "📷 Bipar EAN"
-                    if st.button(lbl_cam_edit, key="btn_cam_edit", use_container_width=True, type="secondary" if st.session_state["scanner_edit_ativo"] else "primary"):
-                        st.session_state["scanner_edit_ativo"] = not st.session_state["scanner_edit_ativo"]
-                        st.rerun()
+                novo_ean = st.text_input(
+                    "📟 Código de Barras / EAN:",
+                    placeholder="Editar EAN aqui ou bipar...",
+                    key="edit_ean_input",
+                    on_change=on_edit_ean_alterado,
+                )
+                lbl_cam_edit = "⏹️ Fechar Câmera" if st.session_state["scanner_edit_ativo"] else "📷 Bipar EAN"
+                if st.button(lbl_cam_edit, key="btn_cam_edit", use_container_width=True, type="secondary" if st.session_state["scanner_edit_ativo"] else "primary"):
+                    st.session_state["scanner_edit_ativo"] = not st.session_state["scanner_edit_ativo"]
+                    st.rerun()
 
                 if st.session_state["scanner_edit_ativo"]:
                     renderizar_leitor_ao_vivo(alvo_placeholder="editar ean aqui", widget_id="reader_edit")
 
                 with st.form("form_edicao"):
-                    e1, e2, e3, e4, e5, e6 = st.columns([2.8, 1.8, 1, 1.3, 1.3, 1.8])
-                    novo_nome = e1.text_input("Nome do Produto", value=dados_item["Produto"])
-                    novo_lote = e2.text_input("Lote", value=dados_item["Lote"])
-                    nova_qtd = e3.number_input("Qtd", min_value=1, value=int(dados_item["Qtd"]), step=1)
-                    novo_custo = e4.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
-                    nova_venda = e5.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
-                    nova_validade = e6.date_input("Validade", value=dados_item["Validade_ISO"])
+                    novo_nome = st.text_input("Nome do Produto", value=dados_item["Produto"])
+                    e_lote, e_qtd, e_val = st.columns([2, 1, 1.6])
+                    novo_lote = e_lote.text_input("Lote", value=dados_item["Lote"])
+                    nova_qtd = e_qtd.number_input("Qtd", min_value=1, value=int(dados_item["Qtd"]), step=1)
+                    nova_validade = e_val.date_input("Validade", value=dados_item["Validade_ISO"])
+
+                    e_custo, e_venda = st.columns(2)
+                    novo_custo = e_custo.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
+                    nova_venda = e_venda.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
+
                     novo_avariado = st.checkbox(
                         "📦 Marcar como Produto Avariado (destinar para promoção)",
                         value=bool(dados_item["Avariado"]),
                     )
 
-                    if st.form_submit_button("✅ Salvar Alterações", type="primary"):
+                    if st.form_submit_button("✅ Salvar Alterações", type="primary", use_container_width=True):
                         if novo_nome.strip():
                             atualizar_produto(
                                 id_edit_atual,
@@ -2861,8 +2985,7 @@ if nomes_abas:
                     meses_disponiveis.insert(0, mes_atual_key)
 
                 mapa_meses = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_disponiveis}
-                col_m1, col_m2 = st.columns([2, 3])
-                mes_escolhido = col_m1.selectbox(
+                mes_escolhido = st.selectbox(
                     "Selecione o mês de referência:",
                     meses_disponiveis,
                     format_func=lambda x: mapa_meses[x],
@@ -2885,9 +3008,11 @@ if nomes_abas:
                 total_critico_mes = evitado_mes + perda_mes
                 taxa_recuperacao = (evitado_mes / total_critico_mes * 100.0) if total_critico_mes > 0 else 100.0
 
-                rm1, rm2, rm3, rm4 = st.columns(4)
+                rm1, rm2 = st.columns(2)
                 rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
                 rm2.metric("📉 Perda / Avaria / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
+
+                rm3, rm4 = st.columns(2)
                 rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
                 rm4.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}", delta=f"R$ {normal_mes:,.2f} venda normal")
 
@@ -2912,46 +3037,43 @@ if nomes_abas:
                 else:
                     st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
 
-                col_rk1, col_rk2 = st.columns(2)
-                with col_rk1:
-                    st.markdown(f"**🔴 Maiores Perdas & Avarias em {mapa_meses[mes_escolhido]}**")
-                    df_perdas_prod = baixas_mes[mask_perdas_mes]
-                    if not df_perdas_prod.empty:
-                        top_perdas = (
-                            df_perdas_prod.groupby("produto_nome", as_index=False)
-                            .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
-                            .sort_values(by="Perda_RS", ascending=False)
-                            .head(10)
-                            .rename(columns={"produto_nome": "Produto", "Perda_RS": "Perda (R$)"})
-                        )
-                        st.dataframe(
-                            top_perdas,
-                            use_container_width=True,
-                            hide_index=True,
-                            column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
-                        )
-                    else:
-                        st.success("Nenhuma perda ou avaria registrada neste mês!")
+                st.markdown(f"**🔴 Maiores Perdas & Avarias em {mapa_meses[mes_escolhido]}**")
+                df_perdas_prod = baixas_mes[mask_perdas_mes]
+                if not df_perdas_prod.empty:
+                    top_perdas = (
+                        df_perdas_prod.groupby("produto_nome", as_index=False)
+                        .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
+                        .sort_values(by="Perda_RS", ascending=False)
+                        .head(10)
+                        .rename(columns={"produto_nome": "Produto", "Perda_RS": "Perda (R$)"})
+                    )
+                    st.dataframe(
+                        top_perdas,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+                    )
+                else:
+                    st.success("Nenhuma perda ou avaria registrada neste mês!")
 
-                with col_rk2:
-                    st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
-                    df_evit_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]
-                    if not df_evit_prod.empty:
-                        top_evit = (
-                            df_evit_prod.groupby("produto_nome", as_index=False)
-                            .agg(Qtd=("quantidade", "sum"), Salvo_RS=("valor_total", "sum"))
-                            .sort_values(by="Salvo_RS", ascending=False)
-                            .head(10)
-                            .rename(columns={"produto_nome": "Produto", "Salvo_RS": "Prejuízo Evitado (R$)"})
-                        )
-                        st.dataframe(
-                            top_evit,
-                            use_container_width=True,
-                            hide_index=True,
-                            column_config={"Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
-                        )
-                    else:
-                        st.info("Nenhuma venda promocional registrada neste mês.")
+                st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
+                df_evit_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]
+                if not df_evit_prod.empty:
+                    top_evit = (
+                        df_evit_prod.groupby("produto_nome", as_index=False)
+                        .agg(Qtd=("quantidade", "sum"), Salvo_RS=("valor_total", "sum"))
+                        .sort_values(by="Salvo_RS", ascending=False)
+                        .head(10)
+                        .rename(columns={"produto_nome": "Produto", "Salvo_RS": "Prejuízo Evitado (R$)"})
+                    )
+                    st.dataframe(
+                        top_evit,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={"Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+                    )
+                else:
+                    st.info("Nenhuma venda promocional registrada neste mês.")
 
                 if not df_mes.empty:
                     csv_mes = df_mes[["Data_Fmt", "usuario_nome", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]].rename(columns={
@@ -3030,6 +3152,7 @@ if nomes_abas:
                                 type="primary",
                                 disabled=not (selecionados_del_lbl and confirma_sel_del),
                                 key="btn_exec_del_sel",
+                                use_container_width=True,
                             ):
                                 ids_alvo = [mapa_logs_del[lbl] for lbl in selecionados_del_lbl]
                                 ok_del, msg_del = excluir_registros_auditoria(ids_registros=ids_alvo)
@@ -3063,6 +3186,7 @@ if nomes_abas:
                                 type="primary",
                                 disabled=not (qtd_logs_mes > 0 and confirma_mes_del),
                                 key="btn_exec_del_mes",
+                                use_container_width=True,
                             ):
                                 ids_mes_alvo = df_logs_mes_alvo["id"].astype(int).tolist()
                                 ok_del, msg_del = excluir_registros_auditoria(
@@ -3087,6 +3211,7 @@ if nomes_abas:
                                 type="primary",
                                 disabled=not confirma_tudo_del,
                                 key="btn_exec_del_tudo",
+                                use_container_width=True,
                             ):
                                 ok_del, msg_del = excluir_registros_auditoria(limpar_tudo=True)
                                 if ok_del:
@@ -3102,12 +3227,12 @@ if nomes_abas:
         with abas_rodape[idx_aba]:
             st.caption(f"Para acessar esta loja, a equipe deve informar o **Código da Loja (`{codigo_exibicao}`)** e a **senha individual** cadastrada abaixo.")
             with st.form("form_novo_usuario"):
-                u1, u2, u3 = st.columns([2.5, 2, 1.5])
-                nome_usr = u1.text_input("Nome do Funcionário *", placeholder="Ex: Carlos (Repositor)")
+                nome_usr = st.text_input("Nome do Funcionário *", placeholder="Ex: Carlos (Repositor)")
+                u2, u3 = st.columns([2, 1.5])
                 senha_usr = u2.text_input("Senha de acesso nesta loja *", placeholder="Ex: 1234")
                 cargo_usr = u3.selectbox("Perfil de Acesso", ["repositor", "gerente", "admin"])
 
-                if st.form_submit_button("➕ Cadastrar Funcionário", type="primary"):
+                if st.form_submit_button("➕ Cadastrar Funcionário", type="primary", use_container_width=True):
                     if nome_usr.strip() and senha_usr.strip():
                         try:
                             supabase.table("usuarios_loja").insert({
@@ -3144,10 +3269,8 @@ if nomes_abas:
                     for emp in equipe:
                         emp_id = emp["id"]
                         ativo_atual = bool(emp.get("ativo", True))
-                        c_info, c_status, c_toggle, c_del = st.columns([3, 1.4, 1.4, 1.2])
-                        c_info.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `{emp['senha']}`")
-                        c_status.write("🟢 Ativo" if ativo_atual else "🔴 Desativado")
-
+                        st.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `{emp['senha']}` • {'🟢 Ativo' if ativo_atual else '🔴 Desativado'}")
+                        c_toggle, c_del = st.columns(2)
                         label_toggle = "⏸️ Desativar" if ativo_atual else "▶️ Reativar"
                         if c_toggle.button(label_toggle, key=f"toggle_usr_{emp_id}", use_container_width=True):
                             novo_status = not ativo_atual
@@ -3175,3 +3298,11 @@ if nomes_abas:
                     st.info("Nenhum funcionário cadastrado além do acesso principal da loja.")
             except Exception as err_eq:
                 st.error(f"Erro ao carregar equipe: {err_eq}")
+'''
+
+with open("app.py", "w", encoding="utf-8") as f:
+    f.write(codigo_atualizado)
+
+import py_compile
+py_compile.compile("app.py", doraise=True)
+print("app.py compilado sem erros de sintaxe!")
