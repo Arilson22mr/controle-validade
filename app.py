@@ -14,7 +14,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# --- ESTILO VISUAL MOBILE-FIRST & LIMPO (INSPIRADO NO PAINEL DA IMAGEM) ---
+# --- ESTILO VISUAL MOBILE-FIRST & LIMPO ---
 st.markdown("""
     <style>
         #MainMenu {visibility: hidden;}
@@ -27,7 +27,6 @@ st.markdown("""
             max-width: 1280px !important;
         }
 
-        /* Área de toque confortável (>= 46px) para uso na gôndola */
         .stButton > button {
             min-height: 46px !important;
             border-radius: 12px !important;
@@ -41,7 +40,6 @@ st.markdown("""
             border-radius: 10px !important;
         }
 
-        /* Barra superior escura */
         .vp-topbar {
             background: #0F1E28;
             color: #F8FAFC;
@@ -103,7 +101,6 @@ st.markdown("""
             font-weight: 700;
         }
 
-        /* Cartões de resumo no topo */
         .vp-kpi-card {
             background: #FFFFFF;
             border: 1px solid #E2E8F0;
@@ -146,7 +143,6 @@ st.markdown("""
             color: #1E293B;
         }
 
-        /* Cards de produto em grelha */
         .vp-mobile-card {
             background: #FFFFFF;
             border: 1.5px solid #E2E8F0;
@@ -251,7 +247,11 @@ st.markdown("""
 def iniciar_conexao():
     return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
 
-supabase = iniciar_conexao()
+try:
+    supabase = iniciar_conexao()
+except Exception as erro_conn:
+    st.error(f"Erro ao conectar com o Supabase. Verifique `SUPABASE_URL` e `SUPABASE_KEY` em `secrets.toml`: {erro_conn}")
+    st.stop()
 
 def obter_senha_super_admin():
     try:
@@ -259,7 +259,73 @@ def obter_senha_super_admin():
     except Exception:
         return "adminvp2026"
 
-# --- HELPERS DE ASSINATURA / VENCIMENTO SAAS (ACESSO COMPLETO ÚNICO) ---
+# --- HELPERS GERAIS DE DATA, NÚMEROS E SEGURANÇA ---
+def parse_data_segura(valor, padrao=None):
+    if padrao is None:
+        padrao = date.today() + timedelta(days=30)
+    if valor is None:
+        return padrao
+    try:
+        if pd.isna(valor):
+            return padrao
+    except Exception:
+        pass
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    txt = str(valor).strip()
+    if not txt or txt.lower() in ("nat", "none", "nan", "null"):
+        return padrao
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(txt[:10], fmt).date()
+        except ValueError:
+            continue
+    try:
+        ts = pd.to_datetime(txt, dayfirst=True, errors="coerce")
+        if pd.notna(ts):
+            return ts.date()
+    except Exception:
+        pass
+    return padrao
+
+def float_seguro(valor, padrao=0.0):
+    if valor is None:
+        return padrao
+    try:
+        if pd.isna(valor):
+            return padrao
+    except Exception:
+        pass
+    if isinstance(valor, (int, float)):
+        return float(valor)
+    txt = str(valor).replace("R$", "").strip()
+    if not txt or txt.lower() in ("nan", "none", "null"):
+        return padrao
+    if "," in txt and "." in txt:
+        if txt.rfind(",") > txt.rfind("."):
+            txt = txt.replace(".", "").replace(",", ".")
+        else:
+            txt = txt.replace(",", "")
+    elif "," in txt:
+        txt = txt.replace(",", ".")
+    try:
+        return float(txt)
+    except ValueError:
+        return padrao
+
+def int_seguro(valor, padrao=1, minimo=1):
+    val = int(round(float_seguro(valor, float(padrao))))
+    return max(minimo, val)
+
+def _escapar_markdown_telegram(texto):
+    s = str(texto or "")
+    for ch in ("_", "*", "`", "["):
+        s = s.replace(ch, f"\\{ch}")
+    return s
+
+# --- HELPERS DE ASSINATURA / VENCIMENTO SAAS ---
 DIAS_TOLERANCIA_ASSINATURA = 3
 
 def avaliar_status_assinatura(registro):
@@ -271,12 +337,8 @@ def avaliar_status_assinatura(registro):
     if not venc_raw:
         return True, "🟢 Ativo (Sem vencimento)", None, None
 
-    try:
-        if isinstance(venc_raw, date) and not isinstance(venc_raw, datetime):
-            d_venc = venc_raw
-        else:
-            d_venc = datetime.strptime(str(venc_raw)[:10], "%Y-%m-%d").date()
-    except Exception:
+    d_venc = parse_data_segura(venc_raw, padrao=None)
+    if d_venc is None:
         return True, "🟢 Ativo", None, None
 
     dias = (d_venc - date.today()).days
@@ -288,7 +350,7 @@ def avaliar_status_assinatura(registro):
         return True, f"🟡 Vence em {dias}d", d_venc, dias
     return True, f"🟢 Em dia ({dias}d)", d_venc, dias
 
-# --- HELPERS DE LOTE / MARCAÇÃO DE AVARIA (RETROCOMPATÍVEL COM O BANCO) ---
+# --- HELPERS DE LOTE / MARCAÇÃO DE AVARIA ---
 PREFIXO_AVARIA = "[AVARIADO]"
 
 def extrair_info_lote(lote_bruto):
@@ -307,7 +369,7 @@ def montar_lote_db(lote_digitado, avariado=False):
         return f"{PREFIXO_AVARIA} {limpo}"
     return limpo
 
-# --- COMPONENTE DE LEITOR AO VIVO (CÂMERA TRASEIRA CONTÍNUA NO NAVEGADOR) ---
+# --- COMPONENTE DE LEITOR AO VIVO ---
 def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad"):
     html_scanner = f"""
     <div style="font-family: sans-serif; text-align: center; background: #111827; padding: 12px; border-radius: 10px; border: 1px solid #374151;">
@@ -468,7 +530,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
 
         selo_h = 10.5
         selo_y = faixa_y + faixa_h + 3.0
-        desconto_pct = int(round(float(item.get("Desconto_Pct") or 0)))
+        desconto_pct = int(round(float_seguro(item.get("Desconto_Pct"), 0.0)))
 
         if desconto_pct > 0:
             selo_w = 34.0
@@ -481,7 +543,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
             pdf.set_xy(selo_x, selo_y + 1.5)
             pdf.cell(selo_w, 7.5, _texto_latin1(f"{desconto_pct}% OFF"), align="C")
 
-        nome_prod = str(item["Produto"]).strip().upper()
+        nome_prod = str(item.get("Produto") or "PRODUTO EM OFERTA").strip().upper()
         if len(nome_prod) > 44:
             nome_prod = nome_prod[:41] + "..."
         fonte_nome = 15 if len(nome_prod) <= 22 else 12.5
@@ -492,8 +554,8 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
         pdf.set_xy(inner_x, nome_y)
         pdf.multi_cell(inner_w, 6.2, _texto_latin1(nome_prod), align="C")
 
-        preco_de = float(item.get("Preco_De") or 0.0)
-        preco_por = float(item.get("Preco_Por") or 0.0)
+        preco_de = float_seguro(item.get("Preco_De"), 0.0)
+        preco_por = float_seguro(item.get("Preco_Por"), 0.0)
 
         de_y = y0 + 53.0
         if preco_de > 0 and preco_de > preco_por:
@@ -523,7 +585,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
 
 # --- 1. LOGIN MULTI-LOJAS, MATRIZ / REDE E SUPER-ADMIN ---
 def buscar_rede_por_codigo(codigo):
-    codigo = str(codigo).strip()
+    codigo = str(codigo or "").strip()
     if not codigo:
         return None
 
@@ -545,7 +607,7 @@ def buscar_rede_por_codigo(codigo):
     return None
 
 def buscar_loja_por_codigo(codigo_loja):
-    codigo = str(codigo_loja).strip()
+    codigo = str(codigo_loja or "").strip()
     if not codigo:
         return None
 
@@ -567,7 +629,7 @@ def buscar_loja_por_codigo(codigo_loja):
     return None
 
 def autenticar_acesso(codigo, senha, modo="loja"):
-    senha = str(senha).strip()
+    senha = str(senha or "").strip()
 
     if modo == "super_admin":
         if not senha:
@@ -580,7 +642,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
             }, None
         return None, "Senha Mestra incorreta."
 
-    codigo = str(codigo).strip()
+    codigo = str(codigo or "").strip()
     if not codigo or not senha:
         return None, "Informe o Código e a Senha de acesso."
 
@@ -594,15 +656,19 @@ def autenticar_acesso(codigo, senha, modo="loja"):
         if str(rede_obj.get("senha_matriz") or "").strip() != senha:
             return None, "Senha da Matriz incorreta."
 
-        res_filiais = (
-            supabase.table("lojas")
-            .select("*")
-            .eq("rede_id", rede_obj["id"])
-            .eq("ativo", True)
-            .order("id")
-            .execute()
-        )
-        filiais = res_filiais.data or []
+        try:
+            res_filiais = (
+                supabase.table("lojas")
+                .select("*")
+                .eq("rede_id", rede_obj["id"])
+                .eq("ativo", True)
+                .order("id")
+                .execute()
+            )
+            filiais = res_filiais.data or []
+        except Exception as err_f:
+            return None, f"Erro ao consultar filiais da rede: {err_f}"
+
         if not filiais:
             return None, "Nenhuma filial ativa vinculada a esta rede ainda."
 
@@ -643,7 +709,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
                 "usuario": {
                     "id": usr["id"],
                     "nome": usr["nome"],
-                    "cargo": usr.get("cargo", "repositor").lower(),
+                    "cargo": str(usr.get("cargo") or "repositor").lower(),
                 },
                 "codigo": codigo,
                 "senha": senha,
@@ -667,7 +733,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
     return None, "Senha incorreta para esta loja. Verifique e tente novamente."
 
 def verificar_login():
-    if "sessao_vp" in st.session_state and st.session_state["sessao_vp"] is not None:
+    if st.session_state.get("sessao_vp") is not None:
         return True
 
     param_modo = st.query_params.get("m", "loja")
@@ -679,7 +745,7 @@ def verificar_login():
             st.session_state["sessao_vp"] = sessao_obj
             return True
 
-    col_esq, col_centro, col_dir = st.columns([0.2, 2.6, 0.2])
+    _, col_centro, _ = st.columns([0.2, 2.6, 0.2])
     with col_centro:
         st.markdown("""
         <div class="vp-topbar">
@@ -751,7 +817,7 @@ if not verificar_login():
 sessao_atual = st.session_state["sessao_vp"]
 
 # ==============================================================================
-# PAINEL DE MENSALIDADES & GESTÃO DE CLIENTES (SUPER-ADMIN — ACESSO COMPLETO ÚNICO)
+# PAINEL DE MENSALIDADES & GESTÃO DE CLIENTES (SUPER-ADMIN)
 # ==============================================================================
 def _executar_insert_com_fallback_saas(tabela, dados_completos, campos_opcionais):
     try:
@@ -840,7 +906,7 @@ def renderizar_painel_super_admin(sessao):
 
     for lj in todas_lojas:
         liberado, status_txt, d_venc, dias_venc = avaliar_status_assinatura(lj)
-        val_mensal = float(lj.get("valor_mensal") or 0.0)
+        val_mensal = float_seguro(lj.get("valor_mensal"), 0.0)
         if liberado:
             lojas_ativas += 1
             mrr_lojas += val_mensal
@@ -864,7 +930,7 @@ def renderizar_painel_super_admin(sessao):
     linhas_redes_saas = []
     for rd in todas_redes:
         liberado_r, status_r_txt, d_venc_r, dias_venc_r = avaliar_status_assinatura(rd)
-        val_mensal_r = float(rd.get("valor_mensal") or 0.0)
+        val_mensal_r = float_seguro(rd.get("valor_mensal"), 0.0)
         if liberado_r:
             redes_ativas += 1
             mrr_redes += val_mensal_r
@@ -922,15 +988,10 @@ def renderizar_painel_super_admin(sessao):
 
             b_ren, b_tog = st.columns(2)
             if b_ren.button("💳 Renovar +30 Dias", key=f"sa_ren_lj_{id_lj}", use_container_width=True, type="primary"):
-                venc_atual_raw = loja_alvo.get("vencimento_assinatura")
                 base_data = date.today()
-                if venc_atual_raw:
-                    try:
-                        d_existente = datetime.strptime(str(venc_atual_raw)[:10], "%Y-%m-%d").date()
-                        if d_existente > base_data:
-                            base_data = d_existente
-                    except Exception:
-                        pass
+                d_existente = parse_data_segura(loja_alvo.get("vencimento_assinatura"), padrao=None)
+                if d_existente and d_existente > base_data:
+                    base_data = d_existente
                 novo_venc = (base_data + timedelta(days=30)).strftime("%Y-%m-%d")
                 ok_up, aviso_up = _executar_update_com_fallback_saas(
                     "lojas",
@@ -949,9 +1010,12 @@ def renderizar_painel_super_admin(sessao):
             ativo_lj_atual = bool(loja_alvo.get("ativo", True))
             lbl_tog_lj = "⏸️ Suspender Loja" if ativo_lj_atual else "▶️ Reativar Loja"
             if b_tog.button(lbl_tog_lj, key=f"sa_tog_lj_{id_lj}", use_container_width=True):
-                supabase.table("lojas").update({"ativo": not ativo_lj_atual}).eq("id", id_lj).execute()
-                st.toast(f"Status de {loja_alvo['nome_loja']} alterado!", icon="✅")
-                st.rerun()
+                try:
+                    supabase.table("lojas").update({"ativo": not ativo_lj_atual}).eq("id", id_lj).execute()
+                    st.toast(f"Status de {loja_alvo['nome_loja']} alterado!", icon="✅")
+                    st.rerun()
+                except Exception as err_tog:
+                    st.error(f"Erro ao alterar status da loja: {err_tog}")
 
             b_ent, b_del = st.columns(2)
             if b_ent.button("🔑 Acessar Painel da Loja", key=f"sa_ent_lj_{id_lj}", use_container_width=True):
@@ -972,12 +1036,15 @@ def renderizar_painel_super_admin(sessao):
             with b_del:
                 confirmar_del_lj = st.checkbox("Confirmar exclusão", key=f"sa_chk_del_lj_{id_lj}")
                 if st.button("🗑️ Excluir Loja", key=f"sa_del_lj_{id_lj}", disabled=not confirmar_del_lj, use_container_width=True):
-                    supabase.table("produtos").delete().eq("loja_id", id_lj).execute()
-                    supabase.table("auditoria_estoque").delete().eq("loja_id", id_lj).execute()
-                    supabase.table("usuarios_loja").delete().eq("loja_id", id_lj).execute()
-                    supabase.table("lojas").delete().eq("id", id_lj).execute()
-                    st.toast(f"Loja {loja_alvo['nome_loja']} removida!", icon="🗑️")
-                    st.rerun()
+                    try:
+                        supabase.table("produtos").delete().eq("loja_id", id_lj).execute()
+                        supabase.table("auditoria_estoque").delete().eq("loja_id", id_lj).execute()
+                        supabase.table("usuarios_loja").delete().eq("loja_id", id_lj).execute()
+                        supabase.table("lojas").delete().eq("id", id_lj).execute()
+                        st.toast(f"Loja {loja_alvo['nome_loja']} removida!", icon="🗑️")
+                        st.rerun()
+                    except Exception as err_del_lj:
+                        st.error(f"Erro ao excluir loja (verifique permissões DELETE / FK no Supabase): {err_del_lj}")
 
             with st.form(f"form_sa_editar_loja_{id_lj}"):
                 e1, e2 = st.columns([2, 1])
@@ -1000,14 +1067,8 @@ def renderizar_painel_super_admin(sessao):
                 ed_rede_lbl = st.selectbox("Rede / Matriz vinculada", list(opcoes_rede_vinculo.keys()), index=idx_rede_atual)
 
                 e6, e7 = st.columns(2)
-                ed_valor_lj = e6.number_input("Mensalidade (R$)", min_value=0.0, value=float(loja_alvo.get("valor_mensal") or 99.90), step=10.0, format="%.2f")
-
-                venc_padrao_ed = date.today() + timedelta(days=30)
-                if loja_alvo.get("vencimento_assinatura"):
-                    try:
-                        venc_padrao_ed = datetime.strptime(str(loja_alvo["vencimento_assinatura"])[:10], "%Y-%m-%d").date()
-                    except Exception:
-                        pass
+                ed_valor_lj = e6.number_input("Mensalidade (R$)", min_value=0.0, value=float_seguro(loja_alvo.get("valor_mensal"), 99.90), step=10.0, format="%.2f")
+                venc_padrao_ed = parse_data_segura(loja_alvo.get("vencimento_assinatura"), padrao=date.today() + timedelta(days=30))
                 ed_venc_lj = e7.date_input("Vencimento Mensalidade", value=venc_padrao_ed)
 
                 if st.form_submit_button("💾 Salvar Alterações da Loja", type="primary", use_container_width=True):
@@ -1059,15 +1120,10 @@ def renderizar_painel_super_admin(sessao):
 
             r_ren, r_tog = st.columns(2)
             if r_ren.button("💳 Renovar Rede +30 Dias", key=f"sa_ren_rd_{id_rd}", use_container_width=True, type="primary"):
-                venc_r_raw = rede_alvo.get("vencimento_assinatura")
                 base_r = date.today()
-                if venc_r_raw:
-                    try:
-                        d_ex_r = datetime.strptime(str(venc_r_raw)[:10], "%Y-%m-%d").date()
-                        if d_ex_r > base_r:
-                            base_r = d_ex_r
-                    except Exception:
-                        pass
+                d_ex_r = parse_data_segura(rede_alvo.get("vencimento_assinatura"), padrao=None)
+                if d_ex_r and d_ex_r > base_r:
+                    base_r = d_ex_r
                 novo_venc_r = (base_r + timedelta(days=30)).strftime("%Y-%m-%d")
                 ok_up, aviso_up = _executar_update_com_fallback_saas(
                     "redes",
@@ -1086,9 +1142,12 @@ def renderizar_painel_super_admin(sessao):
             ativo_rd_atual = bool(rede_alvo.get("ativo", True))
             lbl_tog_rd = "⏸️ Suspender Rede" if ativo_rd_atual else "▶️ Reativar Rede"
             if r_tog.button(lbl_tog_rd, key=f"sa_tog_rd_{id_rd}", use_container_width=True):
-                supabase.table("redes").update({"ativo": not ativo_rd_atual}).eq("id", id_rd).execute()
-                st.toast(f"Status da rede {rede_alvo['nome_rede']} alterado!", icon="✅")
-                st.rerun()
+                try:
+                    supabase.table("redes").update({"ativo": not ativo_rd_atual}).eq("id", id_rd).execute()
+                    st.toast(f"Status da rede {rede_alvo['nome_rede']} alterado!", icon="✅")
+                    st.rerun()
+                except Exception as err_tr:
+                    st.error(f"Erro ao alterar status da rede: {err_tr}")
 
             filiais_da_rede = [f for f in todas_lojas if f.get("rede_id") == id_rd and f.get("ativo", True)]
             if st.button("🏢 Abrir Painel da Matriz", key=f"sa_ent_rd_{id_rd}", disabled=not filiais_da_rede, use_container_width=True):
@@ -1109,13 +1168,8 @@ def renderizar_painel_super_admin(sessao):
 
                 rc3, rc4, rc5 = st.columns(3)
                 ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
-                ed_valor_rd = rc4.number_input("Mensalidade Rede (R$)", min_value=0.0, value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0, format="%.2f")
-                venc_r_ed = date.today() + timedelta(days=30)
-                if rede_alvo.get("vencimento_assinatura"):
-                    try:
-                        venc_r_ed = datetime.strptime(str(rede_alvo["vencimento_assinatura"])[:10], "%Y-%m-%d").date()
-                    except Exception:
-                        pass
+                ed_valor_rd = rc4.number_input("Mensalidade Rede (R$)", min_value=0.0, value=float_seguro(rede_alvo.get("valor_mensal"), 299.90), step=25.0, format="%.2f")
+                venc_r_ed = parse_data_segura(rede_alvo.get("vencimento_assinatura"), padrao=date.today() + timedelta(days=30))
                 ed_venc_rd = rc5.date_input("Vencimento Rede", value=venc_r_ed)
 
                 if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary", use_container_width=True):
@@ -1240,7 +1294,7 @@ def renderizar_painel_rede(sessao):
     rede = sessao["rede"]
     filiais = sessao["filiais"]
     hoje = date.today()
-    tem_retorno_sa = "retorno_super_admin" in sessao and sessao["retorno_super_admin"] is not None
+    tem_retorno_sa = sessao.get("retorno_super_admin") is not None
 
     if tem_retorno_sa:
         col_t, col_voltar_sa, col_s = st.columns([4, 1.4, 1])
@@ -1271,8 +1325,12 @@ def renderizar_painel_rede(sessao):
     ids_filiais = [f["id"] for f in filiais]
     mapa_nomes_filiais = {f["id"]: f["nome_loja"] for f in filiais}
 
-    res_prods = supabase.table("produtos").select("*").in_("loja_id", ids_filiais).execute()
-    todos_produtos = res_prods.data or []
+    try:
+        res_prods = supabase.table("produtos").select("*").in_("loja_id", ids_filiais).execute()
+        todos_produtos = res_prods.data or []
+    except Exception as err_p:
+        st.error(f"Erro ao carregar produtos da rede: {err_p}")
+        todos_produtos = []
 
     try:
         res_aud = (
@@ -1323,10 +1381,12 @@ def renderizar_painel_rede(sessao):
 
     for p in todos_produtos:
         fid = p["loja_id"]
-        d_val = datetime.strptime(p["validade"], "%Y-%m-%d").date()
+        if fid not in resumo_por_filial:
+            continue
+        d_val = parse_data_segura(p.get("validade"), padrao=hoje)
         dias = (d_val - hoje).days
-        custo = float(p.get("preco_custo") or 0)
-        qtd = int(p["quantidade"])
+        custo = float_seguro(p.get("preco_custo"), 0.0)
+        qtd = int_seguro(p.get("quantidade"), 1, minimo=0)
         val_lote = custo * qtd
         eh_avariado, lote_exib = extrair_info_lote(p.get("lote"))
 
@@ -1378,19 +1438,19 @@ def renderizar_painel_rede(sessao):
             continue
         if a.get("acao") == "BAIXA":
             motivo = str(a.get("motivo") or "")
-            val = float(a.get("valor_total") or 0)
+            val = float_seguro(a.get("valor_total"), 0.0)
             if "Promoção" in motivo:
                 resumo_por_filial[fid]["Prejuízo Evitado (R$)"] += val
             elif "Perda" in motivo or "Avaria" in motivo:
                 resumo_por_filial[fid]["Perda Descarte (R$)"] += val
 
     evitado_escopo = sum(
-        float(a.get("valor_total") or 0)
+        float_seguro(a.get("valor_total"), 0.0)
         for a in aud_filtradas
         if a.get("acao") == "BAIXA" and "Promoção" in str(a.get("motivo") or "")
     )
     perda_escopo = sum(
-        float(a.get("valor_total") or 0)
+        float_seguro(a.get("valor_total"), 0.0)
         for a in aud_filtradas
         if a.get("acao") == "BAIXA" and ("Perda" in str(a.get("motivo") or "") or "Avaria" in str(a.get("motivo") or ""))
     )
@@ -1414,7 +1474,7 @@ def renderizar_painel_rede(sessao):
 
     st.subheader("📊 Comparativo & Ranking de Eficiência por Filial")
     lista_ranking = []
-    for fid, info in resumo_por_filial.items():
+    for _, info in resumo_por_filial.items():
         mov_critica = info["Prejuízo Evitado (R$)"] + info["Perda Descarte (R$)"]
         eficiencia = (info["Prejuízo Evitado (R$)"] / mov_critica * 100.0) if mov_critica > 0 else 100.0
         info["Eficiência (%)"] = round(eficiencia, 1)
@@ -1492,7 +1552,7 @@ LABELS_CARGO = {
 }
 
 st.session_state.setdefault("navegacao_topo", "Estoque")
-st.session_state.setdefault("filtro_status_pill", "Todos")
+st.session_state.setdefault("filtro_status_select", "Todos")
 st.session_state.setdefault("forcar_abrir_cadastro", False)
 st.session_state.setdefault("forcar_abrir_gondola", False)
 st.session_state.setdefault("forcar_abrir_etiquetas", False)
@@ -1548,10 +1608,11 @@ def excluir_registros_auditoria(ids_registros=None, limpar_tudo=False, label_per
 
 # --- 3. SUGESTÃO AUTOMÁTICA DE DESCONTO E ETIQUETA ---
 def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrado=None, avariado=False):
-    custo = max(0.0, float(custo_unit or 0.0))
+    custo = max(0.0, float_seguro(custo_unit, 0.0))
+    venda_cad = float_seguro(preco_venda_cadastrado, 0.0)
 
-    if preco_venda_cadastrado is not None and float(preco_venda_cadastrado) > 0:
-        preco_base = float(preco_venda_cadastrado)
+    if venda_cad > 0:
+        preco_base = venda_cad
     elif custo > 0:
         preco_base = round(custo * 1.35, 2)
     else:
@@ -1620,10 +1681,14 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
         "preco_por": preco_promo,
     }
 
-# --- 4. FUNÇÕES DO BANCO DE DADOS (ISOLADAS POR LOJA) ---
+# --- 4. FUNÇÕES DO BANCO DE DADOS ---
 def listar_produtos():
-    res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
-    return res.data or []
+    try:
+        res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
+        return res.data or []
+    except Exception as err:
+        st.error(f"Erro ao carregar estoque da loja: {err}")
+        return []
 
 def listar_catalogo_ean():
     try:
@@ -1633,7 +1698,7 @@ def listar_catalogo_ean():
         return []
 
 def buscar_produto_por_ean(ean):
-    ean = str(ean).strip()
+    ean = str(ean or "").strip()
     if not ean:
         return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0}
 
@@ -1650,8 +1715,8 @@ def buscar_produto_por_ean(ean):
             row_loja = res_loja.data[0]
             return {
                 "nome": row_loja.get("nome", ""),
-                "preco_custo": float(row_loja.get("preco_custo") or 0.0),
-                "preco_venda": float(row_loja.get("preco_venda") or 0.0),
+                "preco_custo": float_seguro(row_loja.get("preco_custo"), 0.0),
+                "preco_venda": float_seguro(row_loja.get("preco_venda"), 0.0),
             }
     except Exception:
         pass
@@ -1686,10 +1751,13 @@ def buscar_produto_por_ean(ean):
                     else nome.strip()
                 )
                 if nome_completo:
-                    supabase.table("catalogo_ean").upsert({
-                        "ean": ean,
-                        "nome_produto": nome_completo,
-                    }).execute()
+                    try:
+                        supabase.table("catalogo_ean").upsert({
+                            "ean": ean,
+                            "nome_produto": nome_completo,
+                        }).execute()
+                    except Exception:
+                        pass
                     return {"nome": nome_completo, "preco_custo": 0.0, "preco_venda": 0.0}
     except Exception:
         pass
@@ -1706,10 +1774,14 @@ def on_ean_digitado_ou_bipado():
     info = buscar_produto_por_ean(ean_lido)
     if info["nome"]:
         st.session_state["cad_nome"] = info["nome"]
-        if info["preco_custo"] > 0:
-            st.session_state["cad_custo"] = info["preco_custo"]
-        if info["preco_venda"] > 0:
-            st.session_state["cad_venda"] = info["preco_venda"]
+        if PODE_VER_CUSTOS:
+            if info["preco_custo"] > 0:
+                st.session_state["cad_custo"] = info["preco_custo"]
+            if info["preco_venda"] > 0:
+                st.session_state["cad_venda"] = info["preco_venda"]
+        else:
+            st.session_state["cad_custo_oculto"] = info["preco_custo"]
+            st.session_state["cad_venda_oculto"] = info["preco_venda"]
         st.toast(f"Produto encontrado: {info['nome']}", icon="✅")
     else:
         st.session_state["cad_nome"] = ""
@@ -1725,8 +1797,10 @@ def on_avaria_ean_bipado():
     info = buscar_produto_por_ean(ean_lido)
     if info["nome"]:
         st.session_state["av_nome"] = info["nome"]
-        if info["preco_custo"] > 0:
+        if PODE_VER_CUSTOS and info["preco_custo"] > 0:
             st.session_state["av_custo"] = info["preco_custo"]
+        else:
+            st.session_state["av_custo_oculto"] = info["preco_custo"]
         st.toast(f"Item identificado para avaria: {info['nome']}", icon="⚠️")
     else:
         st.toast("EAN lido! Informe o nome do produto avariado.", icon="ℹ️")
@@ -1740,18 +1814,21 @@ def on_edit_ean_alterado():
     st.session_state["scanner_edit_ativo"] = False
 
 def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_venda=None, avariado=False):
-    ean_limpo = str(ean).strip() if ean else ""
+    ean_limpo = str(ean or "").strip()
     lote_db = montar_lote_db(lote, avariado=avariado)
     _, lote_exib = extrair_info_lote(lote_db)
-    venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
+    venda_val = float_seguro(preco_venda, 0.0)
+    custo_val = float_seguro(preco_custo, 0.0)
+    qtd_val = int_seguro(qtd, 1)
+    val_date = parse_data_segura(validade)
 
     dados_insert = {
         "loja_id": LOJA_ID,
         "nome": nome.strip(),
         "lote": lote_db,
-        "quantidade": int(qtd),
-        "preco_custo": float(preco_custo),
-        "validade": validade.strftime("%Y-%m-%d"),
+        "quantidade": qtd_val,
+        "preco_custo": custo_val,
+        "validade": val_date.strftime("%Y-%m-%d"),
     }
     if ean_limpo:
         dados_insert["ean"] = ean_limpo
@@ -1783,20 +1860,20 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
         acao="CADASTRO",
         produto_nome=nome.strip(),
         lote=lote_exib,
-        quantidade=int(qtd),
-        valor_total=float(preco_custo) * int(qtd),
+        quantidade=qtd_val,
+        valor_total=custo_val * qtd_val,
         motivo="Cadastro de produto avariado (promoção)" if avariado else "Entrada manual / leitor ao vivo",
-        detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Validade: {validade.strftime('%d/%m/%Y')}",
+        detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Validade: {val_date.strftime('%d/%m/%Y')}",
     )
 
 def registrar_avaria_perda_direta(nome, qtd, preco_custo, tipo_avaria, observacao="", ean="", lote_existente=None):
-    ean_limpo = str(ean).strip() if ean else ""
-    qtd_int = max(1, int(qtd))
-    custo_val = max(0.0, float(preco_custo or 0.0))
+    ean_limpo = str(ean or "").strip()
+    qtd_int = int_seguro(qtd, 1)
+    custo_val = max(0.0, float_seguro(preco_custo, 0.0))
 
     if lote_existente is not None:
         if custo_val <= 0:
-            custo_val = float(lote_existente["Custo Unit. (R$)"])
+            custo_val = float_seguro(lote_existente.get("Custo Unit. (R$)"), 0.0)
         obs_final = f"[{tipo_avaria}] {observacao.strip()}".strip()
         dar_baixa_produto(
             lote_existente,
@@ -1837,26 +1914,23 @@ def adicionar_produtos_em_lote(lista_registros):
 
     for reg in lista_registros:
         nome = str(reg.get("Produto") or "").strip()
-        if not nome:
+        if not nome or nome.lower() in ("nan", "none"):
             continue
 
         ean_limpo = str(reg.get("EAN") or "").strip()
+        if ean_limpo.endswith(".0"):
+            ean_limpo = ean_limpo[:-2]
         if ean_limpo.upper() in ("", "SEM GTIN", "NONE", "NAN"):
             ean_limpo = ""
 
-        lote = str(reg.get("Lote") or "-").strip() or "-"
-        qtd = max(1, int(float(reg.get("Qtd") or 1)))
-        custo = max(0.0, float(reg.get("Custo Unit. (R$)") or 0.0))
-        venda_raw = reg.get("Preço Venda (R$)")
-        venda = float(venda_raw) if venda_raw is not None and str(venda_raw).strip() != "" else 0.0
+        lote = str(reg.get("Lote") or "-").strip()
+        if not lote or lote.lower() in ("nan", "none"):
+            lote = "-"
 
-        val_raw = reg.get("Validade")
-        if isinstance(val_raw, datetime):
-            val_str = val_raw.strftime("%Y-%m-%d")
-        elif isinstance(val_raw, date):
-            val_str = val_raw.strftime("%Y-%m-%d")
-        else:
-            val_str = pd.to_datetime(val_raw, dayfirst=True).strftime("%Y-%m-%d")
+        qtd = int_seguro(reg.get("Qtd"), 1)
+        custo = max(0.0, float_seguro(reg.get("Custo Unit. (R$)"), 0.0))
+        venda = max(0.0, float_seguro(reg.get("Preço Venda (R$)"), 0.0))
+        val_date = parse_data_segura(reg.get("Validade"))
 
         item_db = {
             "loja_id": LOJA_ID,
@@ -1864,7 +1938,7 @@ def adicionar_produtos_em_lote(lista_registros):
             "lote": lote,
             "quantidade": qtd,
             "preco_custo": custo,
-            "validade": val_str,
+            "validade": val_date.strftime("%Y-%m-%d"),
         }
         if ean_limpo:
             item_db["ean"] = ean_limpo
@@ -1935,15 +2009,8 @@ def ler_xml_nfe(arquivo_bytes):
                 ean = ""
 
             nome = dados_prod.get("xProd", "")
-            try:
-                qtd = max(1, int(round(float(dados_prod.get("qCom", "1")))))
-            except ValueError:
-                qtd = 1
-
-            try:
-                custo = round(float(dados_prod.get("vUnCom", "0")), 2)
-            except ValueError:
-                custo = 0.0
+            qtd = int_seguro(dados_prod.get("qCom", "1"), 1)
+            custo = round(float_seguro(dados_prod.get("vUnCom", "0"), 0.0), 2)
 
             lote = "-"
             validade = validade_padrao
@@ -1952,10 +2019,7 @@ def ler_xml_nfe(arquivo_bytes):
                 if dados_rastro.get("nLote"):
                     lote = dados_rastro["nLote"]
                 if dados_rastro.get("dVal"):
-                    try:
-                        validade = datetime.strptime(dados_rastro["dVal"], "%Y-%m-%d").date()
-                    except ValueError:
-                        pass
+                    validade = parse_data_segura(dados_rastro["dVal"], padrao=validade_padrao)
 
             if nome:
                 itens.append({
@@ -2005,45 +2069,29 @@ def ler_planilha_importacao(arquivo):
     linhas = []
     for _, row in df_in.iterrows():
         nome = str(row[col_nome]).strip() if pd.notna(row[col_nome]) else ""
-        if not nome:
+        if not nome or nome.lower() in ("nan", "none"):
             continue
 
         ean = str(row[col_ean]).strip() if col_ean and pd.notna(row[col_ean]) else ""
         if ean.endswith(".0"):
             ean = ean[:-2]
-        if ean.upper() == "SEM GTIN":
+        if ean.upper() in ("SEM GTIN", "NAN", "NONE"):
             ean = ""
 
         lote = str(row[col_lote]).strip() if col_lote and pd.notna(row[col_lote]) else "-"
-        try:
-            qtd = max(1, int(float(row[col_qtd]))) if col_qtd and pd.notna(row[col_qtd]) else 1
-        except Exception:
-            qtd = 1
+        if not lote or lote.lower() in ("nan", "none"):
+            lote = "-"
 
-        try:
-            custo_str = str(row[col_custo]).replace("R$", "").replace(",", ".").strip()
-            custo = round(float(custo_str), 2) if col_custo and pd.notna(row[col_custo]) else 0.0
-        except Exception:
-            custo = 0.0
-
-        try:
-            venda_str = str(row[col_venda]).replace("R$", "").replace(",", ".").strip()
-            venda = round(float(venda_str), 2) if col_venda and pd.notna(row[col_venda]) else 0.0
-        except Exception:
-            venda = 0.0
-
-        validade = validade_padrao
-        if col_val and pd.notna(row[col_val]):
-            try:
-                validade = pd.to_datetime(row[col_val], dayfirst=True).date()
-            except Exception:
-                pass
+        qtd = int_seguro(row[col_qtd], 1) if col_qtd and pd.notna(row[col_qtd]) else 1
+        custo = round(float_seguro(row[col_custo], 0.0), 2) if col_custo and pd.notna(row[col_custo]) else 0.0
+        venda = round(float_seguro(row[col_venda], 0.0), 2) if col_venda and pd.notna(row[col_venda]) else 0.0
+        validade = parse_data_segura(row[col_val], padrao=validade_padrao) if col_val and pd.notna(row[col_val]) else validade_padrao
 
         linhas.append({
             "Importar": True,
             "EAN": ean,
             "Produto": nome,
-            "Lote": lote or "-",
+            "Lote": lote,
             "Qtd": qtd,
             "Custo Unit. (R$)": custo,
             "Preço Venda (R$)": venda,
@@ -2055,14 +2103,18 @@ def ler_planilha_importacao(arquivo):
 def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_venda=None, ean="", avariado=False):
     lote_db = montar_lote_db(lote, avariado=avariado)
     _, lote_exib = extrair_info_lote(lote_db)
-    ean_limpo = str(ean).strip() if ean else ""
-    venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
+    ean_limpo = str(ean or "").strip()
+    venda_val = float_seguro(preco_venda, 0.0)
+    custo_val = float_seguro(preco_custo, 0.0)
+    qtd_val = int_seguro(qtd, 1)
+    val_date = parse_data_segura(validade)
+
     dados_update = {
         "nome": nome.strip(),
         "lote": lote_db,
-        "quantidade": int(qtd),
-        "preco_custo": float(preco_custo),
-        "validade": validade.strftime("%Y-%m-%d"),
+        "quantidade": qtd_val,
+        "preco_custo": custo_val,
+        "validade": val_date.strftime("%Y-%m-%d"),
         "preco_venda": venda_val,
         "ean": ean_limpo if ean_limpo else None,
     }
@@ -2092,17 +2144,17 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
         acao="EDICAO",
         produto_nome=nome.strip(),
         lote=lote_exib,
-        quantidade=int(qtd),
-        valor_total=float(preco_custo) * int(qtd),
+        quantidade=qtd_val,
+        valor_total=custo_val * qtd_val,
         motivo="Alteração de cadastro (avariado)" if avariado else "Alteração de cadastro",
-        detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Nova validade: {validade.strftime('%d/%m/%Y')}",
+        detalhes=f"EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Nova validade: {val_date.strftime('%d/%m/%Y')}",
     )
 
 def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
     prod_id = int(dados_item["ID"])
-    qtd_atual = int(dados_item["Qtd"])
-    qtd_baixa = min(max(1, int(qtd_baixa)), qtd_atual)
-    custo_unit = float(dados_item["Custo Unit. (R$)"])
+    qtd_atual = int_seguro(dados_item.get("Qtd"), 1)
+    qtd_baixa = min(max(1, int_seguro(qtd_baixa, 1)), qtd_atual)
+    custo_unit = float_seguro(dados_item.get("Custo Unit. (R$)"), 0.0)
     valor_movimentado = round(custo_unit * qtd_baixa, 2)
     ean_item = str(dados_item.get("EAN") or "").strip()
 
@@ -2130,19 +2182,25 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     if not chat_id:
         return False, "Esta loja ainda não possui um Chat ID do Telegram configurado."
 
+    try:
+        token = str(st.secrets["TELEGRAM_TOKEN"]).strip()
+    except Exception:
+        return False, "Token do Telegram (`TELEGRAM_TOKEN`) não configurado em `secrets.toml`."
+
     hoje = date.today()
     criticos = []
     valor_total_risco = 0.0
 
     for item in lista_produtos:
-        data_val = datetime.strptime(item["validade"], "%Y-%m-%d").date()
+        data_val = parse_data_segura(item.get("validade"), padrao=hoje)
         dias = (data_val - hoje).days
         eh_avariado, lote_exib = extrair_info_lote(item.get("lote"))
 
         if dias <= 30 or eh_avariado:
-            custo_unit = float(item.get("preco_custo") or 0)
+            custo_unit = float_seguro(item.get("preco_custo"), 0.0)
             venda_unit = item.get("preco_venda")
-            subtotal = custo_unit * int(item["quantidade"])
+            qtd_item = int_seguro(item.get("quantidade"), 1, minimo=0)
+            subtotal = custo_unit * qtd_item
             valor_total_risco += subtotal
 
             if dias < 0:
@@ -2158,11 +2216,14 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
 
             sug = calcular_sugestao_promocao(dias, custo_unit, venda_unit, avariado=eh_avariado)
             valor_txt = f" | Risco: R$ {subtotal:,.2f}" if subtotal > 0 else ""
-            acao_txt = f"\n   ↳ _{sug['resumo']}_" if sug["resumo"] else ""
+            nome_safe = _escapar_markdown_telegram(item.get("nome"))
+            lote_safe = _escapar_markdown_telegram(lote_exib)
+            resumo_safe = _escapar_markdown_telegram(sug["resumo"])
+            acao_txt = f"\n   ↳ _{resumo_safe}_" if resumo_safe else ""
 
             criticos.append((
                 dias if not eh_avariado else min(dias, 7),
-                f"{tag} | *{item['nome']}* (Lote: {lote_exib} | Qtd: {item['quantidade']}{valor_txt}) - Val: {data_val.strftime('%d/%m/%Y')}{acao_txt}"
+                f"{tag} | *{nome_safe}* (Lote: {lote_safe} | Qtd: {qtd_item}{valor_txt}) - Val: {data_val.strftime('%d/%m/%Y')}{acao_txt}"
             ))
 
     if not criticos:
@@ -2171,27 +2232,30 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     criticos.sort(key=lambda x: x[0])
     linhas = [texto for _, texto in criticos]
 
+    nome_loja_safe = _escapar_markdown_telegram(nome_loja.upper())
     resumo_financeiro = f"\n💰 *Capital em risco (≤ 30d / avarias): R$ {valor_total_risco:,.2f}*" if valor_total_risco > 0 else ""
     mensagem = (
-        f"🚨 *ALERTA DE VALIDADE & AVARIAS — {nome_loja.upper()}*\n"
+        f"🚨 *ALERTA DE VALIDADE & AVARIAS — {nome_loja_safe}*\n"
         f"📅 Data: {hoje.strftime('%d/%m/%Y')}{resumo_financeiro}\n\n"
         + "\n".join(linhas)
     )
 
-    token = st.secrets["TELEGRAM_TOKEN"]
-    resposta = requests.post(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        json={"chat_id": chat_id, "text": mensagem, "parse_mode": "Markdown"}
-    )
-
-    if resposta.status_code == 200:
-        return True, f"Resumo com {len(criticos)} item(ns) enviado para o Telegram!"
-    return False, f"Erro no Telegram: {resposta.text}"
+    try:
+        resposta = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": str(chat_id).strip(), "text": mensagem, "parse_mode": "Markdown"},
+            timeout=10,
+        )
+        if resposta.status_code == 200:
+            return True, f"Resumo com {len(criticos)} item(ns) enviado para o Telegram!"
+        return False, f"Erro no Telegram ({resposta.status_code}): {resposta.text}"
+    except Exception as err_tg:
+        return False, f"Falha de conexão com o Telegram: {err_tg}"
 
 # --- 6. CABEÇALHO DA LOJA + NAVEGAÇÃO RÁPIDA ---
 codigo_exibicao = loja.get("codigo_loja") or LOJA_ID
-tem_retorno_rede = "retorno_rede" in sessao_atual and sessao_atual["retorno_rede"] is not None
-tem_retorno_sa = "retorno_super_admin" in sessao_atual and sessao_atual["retorno_super_admin"] is not None
+tem_retorno_rede = sessao_atual.get("retorno_rede") is not None
+tem_retorno_sa = sessao_atual.get("retorno_super_admin") is not None
 
 col_bar, col_acao_top = st.columns([5.2, 1.3])
 with col_bar:
@@ -2253,7 +2317,7 @@ for cat in catalogo_salvo:
     nome_c = str(cat.get("nome_produto") or "").strip().lower()
     if ean_c and nome_c:
         mapa_nome_para_ean[nome_c] = ean_c
-        mapa_ean_para_nome[ean_c] = cat.get("nome_produto", "").strip()
+        mapa_ean_para_nome[ean_c] = str(cat.get("nome_produto") or "").strip()
 
 qtd_vencidos = 0
 qtd_urgentes = 0
@@ -2264,16 +2328,17 @@ qtd_criticos = 0
 risco_financeiro_30d = 0.0
 
 for item in produtos_salvos:
-    data_val = datetime.strptime(item["validade"], "%Y-%m-%d").date()
+    data_val = parse_data_segura(item.get("validade"), padrao=hoje)
     dias_restantes = (data_val - hoje).days
-    custo_unit = float(item.get("preco_custo") or 0)
-    venda_unit = float(item.get("preco_venda") or 0)
-    valor_lote = custo_unit * int(item["quantidade"])
+    custo_unit = float_seguro(item.get("preco_custo"), 0.0)
+    venda_unit = float_seguro(item.get("preco_venda"), 0.0)
+    qtd_item = int_seguro(item.get("quantidade"), 1, minimo=0)
+    valor_lote = custo_unit * qtd_item
     eh_avariado, lote_exib = extrair_info_lote(item.get("lote"))
 
     ean_item = str(item.get("ean") or "").strip()
     if not ean_item:
-        ean_item = mapa_nome_para_ean.get(str(item["nome"]).strip().lower(), "")
+        ean_item = mapa_nome_para_ean.get(str(item.get("nome") or "").strip().lower(), "")
 
     if eh_avariado:
         qtd_avariados += 1
@@ -2315,7 +2380,7 @@ for item in produtos_salvos:
         "Avariado": eh_avariado,
         "Produto": item["nome"],
         "Lote": lote_exib,
-        "Qtd": int(item["quantidade"]),
+        "Qtd": qtd_item,
         "Custo Unit. (R$)": custo_unit,
         "Preço Venda (R$)": venda_unit,
         "Total Lote (R$)": valor_lote,
@@ -2329,12 +2394,12 @@ for item in produtos_salvos:
     })
 
 prejuizo_evitado_total = sum(
-    float(l.get("valor_total") or 0)
+    float_seguro(l.get("valor_total"), 0.0)
     for l in logs_auditoria
     if l.get("acao") == "BAIXA" and "Promoção" in str(l.get("motivo") or "")
 )
 perda_descarte_total = sum(
-    float(l.get("valor_total") or 0)
+    float_seguro(l.get("valor_total"), 0.0)
     for l in logs_auditoria
     if l.get("acao") == "BAIXA" and ("Perda" in str(l.get("motivo") or "") or "Avaria" in str(l.get("motivo") or ""))
 )
@@ -2388,7 +2453,7 @@ if PODE_VER_CUSTOS:
         delta_color="inverse",
     )
 
-# --- 8.5. CONSULTADOR DE GÔNDOLA (PREÇO VAREJO + ESTOQUE & MOVIMENTAÇÃO + BAIXA RÁPIDA) ---
+# --- 8.5. CONSULTADOR DE GÔNDOLA ---
 st.session_state.setdefault("scanner_consulta_ativo", False)
 st.session_state.setdefault("limpar_consulta_gondola", False)
 
@@ -2403,7 +2468,9 @@ def formatar_data_curta_br(valor_data):
     if not valor_data:
         return "—"
     try:
-        ts = pd.to_datetime(valor_data)
+        ts = pd.to_datetime(valor_data, errors="coerce")
+        if pd.isna(ts):
+            return "—"
         if ts.tzinfo is not None:
             ts = ts.tz_convert("America/Sao_Paulo")
         return ts.strftime("%d/%m/%Y")
@@ -2418,7 +2485,7 @@ def log_corresponde_ao_produto(log, nome_prod, ean_prod):
 
     if nome_alvo and (prod_log == nome_alvo or nome_alvo in det_log):
         return True
-    if ean_alvo and ean_alvo in det_log:
+    if ean_alvo and ean_alvo not in ("não cadastrado", "-") and ean_alvo in det_log:
         return True
     return False
 
@@ -2456,21 +2523,21 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
             if (
                 termo_limpo == row["EAN"]
                 or termo_limpo == str(row["ID"])
-                or termo_limpo.lower() in row["Produto"].lower()
+                or termo_limpo.lower() in str(row["Produto"]).lower()
             ):
                 correspondencias.append(row)
 
         nome_catalogo_match = mapa_ean_para_nome.get(termo_limpo, "")
         if not correspondencias and nome_catalogo_match:
             for row in dados_processados:
-                if row["Produto"].strip().lower() == nome_catalogo_match.strip().lower():
+                if str(row["Produto"]).strip().lower() == nome_catalogo_match.strip().lower():
                     correspondencias.append(row)
 
         if correspondencias:
             chaves_produtos = []
             mapa_grupos = {}
             for item_m in correspondencias:
-                chave_p = item_m["EAN"] if item_m["EAN"] else item_m["Produto"].upper()
+                chave_p = item_m["EAN"] if item_m["EAN"] else str(item_m["Produto"]).upper()
                 if chave_p not in mapa_grupos:
                     mapa_grupos[chave_p] = []
                     chaves_produtos.append(chave_p)
@@ -2513,7 +2580,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
             if ultima_entrada_str == "—":
                 datas_criacao = [x["Criado_Em"] for x in lotes_ordenados if x["Criado_Em"]]
                 if datas_criacao:
-                    ultima_entrada_str = formatar_data_curta_br(max(datas_criacao))
+                    ultima_entrada_str = formatar_data_curta_br(max(str(d) for d in datas_criacao))
 
             st.markdown(f"### 🏷️ {nome_prod_q}")
             st.caption(f"**Cód. reduzido:** `{cod_reduzido_q}`  •  **Cód. barras (EAN):** `{ean_prod_q}`")
@@ -2583,11 +2650,12 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                             f"Lote selecionado: **{lote_alvo_q['Lote']}** • Validade: **{lote_alvo_q['Validade']}** ({lote_alvo_q['Dias Restantes']}d) • Disponível: **{lote_alvo_q['Qtd']} und.**"
                         )
 
+                    max_q_baixa = max(1, int(lote_alvo_q["Qtd"]))
                     with st.form(f"form_baixa_rapida_q_{lote_alvo_q['ID']}"):
                         qtd_baixa_q = st.number_input(
                             "Qtd a baixar",
                             min_value=1,
-                            max_value=int(lote_alvo_q["Qtd"]),
+                            max_value=max_q_baixa,
                             value=1,
                             step=1,
                         )
@@ -2620,17 +2688,23 @@ st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("limpar_form_cadastro", False)
 st.session_state.setdefault("ultimo_ean_buscado", "")
 st.session_state.setdefault("cad_validade_data", date.today() + timedelta(days=15))
+st.session_state.setdefault("cad_custo_oculto", 0.0)
+st.session_state.setdefault("cad_venda_oculto", 0.0)
 
 st.session_state.setdefault("scanner_avaria_ativo", False)
 st.session_state.setdefault("limpar_form_avaria", False)
 st.session_state.setdefault("ultimo_ean_avaria", "")
+st.session_state.setdefault("av_custo_oculto", 0.0)
 
 if st.session_state["limpar_form_cadastro"]:
     st.session_state["cad_ean"] = ""
     st.session_state["cad_nome"] = ""
     st.session_state["cad_lote"] = ""
-    st.session_state["cad_custo"] = 0.0
-    st.session_state["cad_venda"] = 0.0
+    if PODE_VER_CUSTOS:
+        st.session_state["cad_custo"] = 0.0
+        st.session_state["cad_venda"] = 0.0
+    st.session_state["cad_custo_oculto"] = 0.0
+    st.session_state["cad_venda_oculto"] = 0.0
     st.session_state["cad_avariado"] = False
     st.session_state["cad_validade_data"] = date.today() + timedelta(days=15)
     st.session_state["ultimo_ean_buscado"] = ""
@@ -2639,20 +2713,24 @@ else:
     st.session_state.setdefault("cad_ean", "")
     st.session_state.setdefault("cad_nome", "")
     st.session_state.setdefault("cad_lote", "")
-    st.session_state.setdefault("cad_custo", 0.0)
-    st.session_state.setdefault("cad_venda", 0.0)
+    if PODE_VER_CUSTOS:
+        st.session_state.setdefault("cad_custo", 0.0)
+        st.session_state.setdefault("cad_venda", 0.0)
     st.session_state.setdefault("cad_avariado", False)
 
 if st.session_state["limpar_form_avaria"]:
     st.session_state["av_ean"] = ""
     st.session_state["av_nome"] = ""
-    st.session_state["av_custo"] = 0.0
+    if PODE_VER_CUSTOS:
+        st.session_state["av_custo"] = 0.0
+    st.session_state["av_custo_oculto"] = 0.0
     st.session_state["ultimo_ean_avaria"] = ""
     st.session_state["limpar_form_avaria"] = False
 else:
     st.session_state.setdefault("av_ean", "")
     st.session_state.setdefault("av_nome", "")
-    st.session_state.setdefault("av_custo", 0.0)
+    if PODE_VER_CUSTOS:
+        st.session_state.setdefault("av_custo", 0.0)
 
 titulo_expander = (
     "➕ Cadastrar Produto / Avariados / Importar Nota Fiscal (XML)"
@@ -2721,8 +2799,8 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 preco_custo = c_custo.number_input("Custo (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
                 preco_venda = c_venda.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
             else:
-                preco_custo = st.session_state.get("cad_custo", 0.0)
-                preco_venda = st.session_state.get("cad_venda", 0.0)
+                preco_custo = st.session_state.get("cad_custo_oculto", 0.0)
+                preco_venda = st.session_state.get("cad_venda_oculto", 0.0)
 
             eh_avariado_cad = st.checkbox(
                 "📦 Produto Avariado (embalagem amassada/danificada — ativar desconto e etiqueta de promoção imediatamente)",
@@ -2765,8 +2843,9 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
         opcoes_lotes_avaria = {"➕ Lançamento avulso (não descontar de lote cadastrado)": None}
         for row_av in dados_processados:
-            lbl_lote_av = f"📦 Descontar do estoque: ID {row_av['ID']} — {row_av['Produto']} (Lote: {row_av['Lote']} | Disp: {row_av['Qtd']} un.)"
-            opcoes_lotes_avaria[lbl_lote_av] = row_av
+            if int(row_av["Qtd"]) > 0:
+                lbl_lote_av = f"📦 Descontar do estoque: ID {row_av['ID']} — {row_av['Produto']} (Lote: {row_av['Lote']} | Disp: {row_av['Qtd']} un.)"
+                opcoes_lotes_avaria[lbl_lote_av] = row_av
 
         lote_vinculado_lbl = st.selectbox(
             "Origem do estoque avariado:",
@@ -2777,11 +2856,12 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
         with st.form("form_registro_avaria_direta"):
             if lote_vinculado_obj is not None:
+                max_av_qtd = max(1, int(lote_vinculado_obj["Qtd"]))
                 av_c1, av_c2 = st.columns([1.2, 2.8])
                 av_qtd = av_c1.number_input(
                     "Qtd avariada *",
                     min_value=1,
-                    max_value=int(lote_vinculado_obj["Qtd"]),
+                    max_value=max_av_qtd,
                     value=1,
                     step=1,
                 )
@@ -2827,7 +2907,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                             "Outro dano físico",
                         ],
                     )
-                    av_custo_final = st.session_state.get("av_custo", 0.0)
+                    av_custo_final = st.session_state.get("av_custo_oculto", 0.0)
                 av_obs = st.text_input("Observação (opcional)", placeholder="Ex: Pacote de arroz furado na gôndola")
 
             if st.form_submit_button("⚠️ Registrar Perda por Avaria", type="primary", use_container_width=True):
@@ -2896,7 +2976,10 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-# --- 10. VISUALIZAÇÃO MOBILE-FIRST (CARDS) / TABELA, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
+# --- 10. VISUALIZAÇÃO MOBILE-FIRST (CARDS) / TABELA, ETIQUETAS EM PDF A4 ---
+def _definir_filtro_status(novo_valor):
+    st.session_state["filtro_status_select"] = novo_valor
+
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
@@ -2929,15 +3012,15 @@ if dados_processados:
     ]
     pill_cols = st.columns(len(pills_config))
     for idx_p, (val_pill, lbl_pill) in enumerate(pills_config):
-        ativo_p = st.session_state["filtro_status_pill"] == val_pill
-        if pill_cols[idx_p].button(
+        ativo_p = st.session_state["filtro_status_select"] == val_pill
+        pill_cols[idx_p].button(
             lbl_pill,
             key=f"pill_filtro_{idx_p}",
             use_container_width=True,
             type="primary" if ativo_p else "secondary",
-        ):
-            st.session_state["filtro_status_pill"] = val_pill
-            st.rerun()
+            on_click=_definir_filtro_status,
+            args=(val_pill,),
+        )
 
     c_filt_extra, c_tg, c_csv = st.columns([2.2, 1.4, 1.4])
     opcoes_select_status = [
@@ -2949,16 +3032,15 @@ if dados_processados:
         "🟡 ATENÇÃO (≤ 30d)",
         "🟢 OK",
     ]
-    idx_atual_select = opcoes_select_status.index(st.session_state["filtro_status_pill"]) if st.session_state["filtro_status_pill"] in opcoes_select_status else 0
+    if st.session_state["filtro_status_select"] not in opcoes_select_status:
+        st.session_state["filtro_status_select"] = "Todos"
+
     filtro_status = c_filt_extra.selectbox(
         "Filtrar por situação:",
         opcoes_select_status,
-        index=idx_atual_select,
+        key="filtro_status_select",
         label_visibility="collapsed",
     )
-    if filtro_status != st.session_state["filtro_status_pill"]:
-        st.session_state["filtro_status_pill"] = filtro_status
-        st.rerun()
 
     if PODE_ENVIAR_TELEGRAM:
         with c_tg:
@@ -2983,9 +3065,9 @@ if dados_processados:
     df_filtrado = df.copy()
     if termo_busca.strip():
         mask = (
-            df_filtrado["Produto"].str.contains(termo_busca, case=False, na=False) |
-            df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False) |
-            df_filtrado["EAN"].str.contains(termo_busca, case=False, na=False)
+            df_filtrado["Produto"].astype(str).str.contains(termo_busca, case=False, na=False, regex=False) |
+            df_filtrado["Lote"].astype(str).str.contains(termo_busca, case=False, na=False, regex=False) |
+            df_filtrado["EAN"].astype(str).str.contains(termo_busca, case=False, na=False, regex=False)
         )
         df_filtrado = df_filtrado[mask]
 
@@ -3053,7 +3135,12 @@ if dados_processados:
 
                         a_col1, a_col2 = st.columns([3, 1])
                         if a_col1.button("📤 Dar Baixa", key=f"card_baixa_{row_c['ID']}", use_container_width=True):
-                            dar_baixa_produto(row_c, 1, "Vendido em Promoção (Prejuízo Evitado)" if int(row_c["Desconto_Pct"]) > 0 else "Perda / Vencido / Descarte", "Baixa rápida pelo cartão (1 un.)")
+                            dar_baixa_produto(
+                                row_c,
+                                1,
+                                "Vendido em Promoção (Prejuízo Evitado)" if int(row_c["Desconto_Pct"]) > 0 else "Perda / Vencido / Descarte",
+                                "Baixa rápida pelo cartão (1 un.)",
+                            )
                             st.toast(f"1 un. de {row_c['Produto']} baixada!", icon="✅")
                             st.rerun()
                         if a_col2.button("🔍", key=f"card_cons_{row_c['ID']}", use_container_width=True, help="Consultar na gôndola"):
@@ -3123,16 +3210,16 @@ if dados_processados:
             if not itens_marcados_etq.empty:
                 fila_impressao_etq = []
                 for _, row_e in itens_marcados_etq.iterrows():
-                    p_de = float(row_e["Preco_De"] or 0.0)
-                    p_por = float(row_e["Preco_Por"] or 0.0)
-                    pct_val = int(row_e["Desconto_Pct"] or 0)
+                    p_de = float_seguro(row_e.get("Preco_De"), 0.0)
+                    p_por = float_seguro(row_e.get("Preco_Por"), 0.0)
+                    pct_val = int(round(float_seguro(row_e.get("Desconto_Pct"), 0.0)))
 
                     if recalcular_auto_pct and p_de > 0 and p_por > 0 and p_de > p_por:
                         pct_val = int(round(((p_de - p_por) / p_de) * 100))
 
-                    qtd_copias = max(1, int(row_e["Cópias"] or 1))
+                    qtd_copias = int_seguro(row_e.get("Cópias"), 1)
                     item_final_etq = {
-                        "Produto": str(row_e["Produto"]).strip() or "PRODUTO EM OFERTA",
+                        "Produto": str(row_e.get("Produto") or "").strip() or "PRODUTO EM OFERTA",
                         "Preco_De": p_de,
                         "Preco_Por": p_por,
                         "Desconto_Pct": pct_val,
@@ -3155,6 +3242,8 @@ if dados_processados:
                 )
             else:
                 st.warning("Marque pelo menos 1 item na coluna 'Imprimir?' para gerar o PDF.")
+    elif st.session_state["navegacao_topo"] == "Placas A4":
+        st.info("Nenhum item em promoção no momento (≤ 30 dias ou avariado) para gerar etiquetas A4.")
 else:
     df = pd.DataFrame()
     st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Produto' acima para começar.")
@@ -3166,15 +3255,455 @@ st.session_state.setdefault("scanner_edit_ativo", False)
 st.session_state.setdefault("ultimo_id_editado", None)
 
 nomes_abas = []
-if not df.empty:
-    nomes_abas.append("📤 Dar Baixa no Estoque")
-    if PODE_EDITAR:
-        nomes_abas.append("✏️ Editar Produto Salvo")
-if PODE_VER_CUSTOS:
-    nomes_abas.append("📊 Relatório Mensal")
-    nomes_abas.append("📜 Histórico & Auditoria")
+if PODE_VER_CUSTOS and st.session_state["navegacao_topo"] == "Relatório":
+    nomes_abas.extend(["📊 Relatório Mensal", "📜 Histórico & Auditoria"])
+    if not df.empty:
+        nomes_abas.append("📤 Dar Baixa no Estoque")
+        if PODE_EDITAR:
+            nomes_abas.append("✏️ Editar Produto Salvo")
+else:
+    if not df.empty:
+        nomes_abas.append("📤 Dar Baixa no Estoque")
+        if PODE_EDITAR:
+            nomes_abas.append("✏️ Editar Produto Salvo")
+    if PODE_VER_CUSTOS:
+        nomes_abas.extend(["📊 Relatório Mensal", "📜 Histórico & Auditoria"])
+
 if PODE_GERENCIAR_EQUIPE:
     nomes_abas.append("👥 Equipe & Permissões")
+
+def _renderizar_aba_baixa(opcoes_itens):
+    item_escolhido_baixa = st.selectbox("Selecione o lote para dar baixa:", list(opcoes_itens.keys()), key="sel_baixa")
+    dados_baixa = opcoes_itens[item_escolhido_baixa]
+    max_qtd_b = max(1, int(dados_baixa["Qtd"]))
+
+    with st.form("form_baixa_motivo"):
+        qtd_baixa = st.number_input(
+            "Qtd a baixar",
+            min_value=1,
+            max_value=max_qtd_b,
+            value=max_qtd_b,
+            step=1,
+        )
+        motivo_baixa = st.selectbox(
+            "Motivo da baixa *",
+            [
+                "Vendido em Promoção (Prejuízo Evitado)",
+                "Vendido (Preço Normal)",
+                "Avaria / Embalagem Danificada (Perda)",
+                "Perda / Vencido / Descarte",
+                "Ajuste de Inventário",
+            ],
+        )
+        obs_baixa = st.text_input("Observação (opcional)", placeholder="Ex: Etiqueta 25% OFF na ponta de gôndola")
+
+        if st.form_submit_button("✅ Confirmar Baixa e Registrar Auditoria", type="primary", use_container_width=True):
+            dar_baixa_produto(dados_baixa, qtd_baixa, motivo_baixa, obs_baixa)
+            st.success(f"Baixa de {qtd_baixa} un. registrada ({motivo_baixa})!")
+            st.rerun()
+
+def _renderizar_aba_edicao(opcoes_itens):
+    item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
+    dados_item = opcoes_itens[item_escolhido_edit]
+    id_edit_atual = int(dados_item["ID"])
+
+    if st.session_state["ultimo_id_editado"] != id_edit_atual:
+        st.session_state["ultimo_id_editado"] = id_edit_atual
+        st.session_state["edit_ean_input"] = str(dados_item.get("EAN") or "").strip()
+        st.session_state["scanner_edit_ativo"] = False
+
+    novo_ean = st.text_input(
+        "📟 Código de Barras / EAN:",
+        placeholder="Editar EAN aqui ou bipar...",
+        key="edit_ean_input",
+        on_change=on_edit_ean_alterado,
+    )
+    lbl_cam_edit = "⏹️ Fechar Câmera" if st.session_state["scanner_edit_ativo"] else "📷 Bipar EAN"
+    if st.button(lbl_cam_edit, key="btn_cam_edit", use_container_width=True, type="secondary" if st.session_state["scanner_edit_ativo"] else "primary"):
+        st.session_state["scanner_edit_ativo"] = not st.session_state["scanner_edit_ativo"]
+        st.rerun()
+
+    if st.session_state["scanner_edit_ativo"]:
+        renderizar_leitor_ao_vivo(alvo_placeholder="editar ean aqui", widget_id="reader_edit")
+
+    with st.form("form_edicao"):
+        novo_nome = st.text_input("Nome do Produto", value=dados_item["Produto"])
+        e_lote, e_qtd, e_val = st.columns([2, 1, 1.6])
+        novo_lote = e_lote.text_input("Lote", value=dados_item["Lote"])
+        nova_qtd = e_qtd.number_input("Qtd", min_value=1, value=max(1, int(dados_item["Qtd"])), step=1)
+        nova_validade = e_val.date_input("Validade", value=dados_item["Validade_ISO"])
+
+        e_custo, e_venda = st.columns(2)
+        novo_custo = e_custo.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
+        nova_venda = e_venda.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
+
+        novo_avariado = st.checkbox(
+            "📦 Marcar como Produto Avariado (destinar para promoção)",
+            value=bool(dados_item["Avariado"]),
+        )
+
+        if st.form_submit_button("✅ Salvar Alterações", type="primary", use_container_width=True):
+            if novo_nome.strip():
+                atualizar_produto(
+                    id_edit_atual,
+                    novo_nome,
+                    novo_lote,
+                    nova_qtd,
+                    novo_custo,
+                    nova_validade,
+                    nova_venda if nova_venda > 0 else None,
+                    novo_ean,
+                    avariado=novo_avariado,
+                )
+                st.session_state["ultimo_id_editado"] = None
+                st.success("Produto atualizado com sucesso!")
+                st.rerun()
+            else:
+                st.error("O nome do produto não pode ficar em branco.")
+
+def _renderizar_aba_relatorio():
+    st.subheader("📊 Fechamento Mensal — Perdas vs. Prejuízo Evitado")
+
+    if logs_auditoria:
+        df_rel = pd.DataFrame(logs_auditoria)
+        dt_parsed = pd.to_datetime(df_rel["criado_em"], errors="coerce")
+        if dt_parsed.dt.tz is not None:
+            dt_local = dt_parsed.dt.tz_convert("America/Sao_Paulo")
+        else:
+            dt_local = dt_parsed.dt.tz_localize("UTC").dt.tz_convert("America/Sao_Paulo")
+
+        df_rel["Mes_Ano"] = dt_local.dt.strftime("%Y-%m").fillna(hoje.strftime("%Y-%m"))
+        df_rel["Data_Fmt"] = dt_local.dt.strftime("%d/%m/%Y %H:%M").fillna("—")
+        df_rel["valor_total"] = pd.to_numeric(df_rel["valor_total"], errors="coerce").fillna(0.0)
+        df_rel["quantidade"] = pd.to_numeric(df_rel["quantidade"], errors="coerce").fillna(0).astype(int)
+
+        mes_atual_key = hoje.strftime("%Y-%m")
+        meses_disponiveis = sorted(df_rel["Mes_Ano"].unique().tolist(), reverse=True)
+        if mes_atual_key not in meses_disponiveis:
+            meses_disponiveis.insert(0, mes_atual_key)
+
+        mapa_meses = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_disponiveis}
+        mes_escolhido = st.selectbox(
+            "Selecione o mês de referência:",
+            meses_disponiveis,
+            format_func=lambda x: mapa_meses[x],
+            key="sel_mes_relatorio",
+        )
+
+        df_mes = df_rel[df_rel["Mes_Ano"] == mes_escolhido]
+        baixas_mes = df_mes[df_mes["acao"] == "BAIXA"]
+
+        evitado_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["valor_total"].sum())
+        qtd_evitado_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["quantidade"].sum())
+
+        mask_perdas_mes = baixas_mes["motivo"].astype(str).str.contains("Perda|Avaria", na=False)
+        perda_mes = float(baixas_mes[mask_perdas_mes]["valor_total"].sum())
+        qtd_perda_mes = int(baixas_mes[mask_perdas_mes]["quantidade"].sum())
+
+        normal_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Normal", na=False)]["valor_total"].sum())
+        entradas_mes = float(df_mes[df_mes["acao"].isin(["CADASTRO", "IMPORTACAO_LOTE"])]["valor_total"].sum())
+
+        total_critico_mes = evitado_mes + perda_mes
+        taxa_recuperacao = (evitado_mes / total_critico_mes * 100.0) if total_critico_mes > 0 else 100.0
+
+        rm1, rm2 = st.columns(2)
+        rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
+        rm2.metric("📉 Perda / Avaria / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
+
+        rm3, rm4 = st.columns(2)
+        rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
+        rm4.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}", delta=f"R$ {normal_mes:,.2f} venda normal")
+
+        st.divider()
+
+        st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas e Avarias)**")
+        baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
+        if not baixas_todas.empty:
+            baixas_todas["Prejuízo Evitado (R$)"] = baixas_todas.apply(
+                lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
+            )
+            baixas_todas["Perda / Avaria (R$)"] = baixas_todas.apply(
+                lambda r: r["valor_total"] if ("Perda" in str(r.get("motivo") or "") or "Avaria" in str(r.get("motivo") or "")) else 0.0, axis=1
+            )
+            df_evolucao = (
+                baixas_todas.groupby("Mes_Ano", as_index=True)[["Prejuízo Evitado (R$)", "Perda / Avaria (R$)"]]
+                .sum()
+                .sort_index()
+            )
+            df_evolucao.index = [f"{idx[5:7]}/{idx[0:4]}" for idx in df_evolucao.index]
+            st.bar_chart(df_evolucao, color=["#10B981", "#EF4444"])
+        else:
+            st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
+
+        st.markdown(f"**🔴 Maiores Perdas & Avarias em {mapa_meses[mes_escolhido]}**")
+        df_perdas_prod = baixas_mes[mask_perdas_mes]
+        if not df_perdas_prod.empty:
+            top_perdas = (
+                df_perdas_prod.groupby("produto_nome", as_index=False)
+                .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
+                .sort_values(by="Perda_RS", ascending=False)
+                .head(10)
+                .rename(columns={"produto_nome": "Produto", "Perda_RS": "Perda (R$)"})
+            )
+            st.dataframe(
+                top_perdas,
+                use_container_width=True,
+                hide_index=True,
+                column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+            )
+        else:
+            st.success("Nenhuma perda ou avaria registrada neste mês!")
+
+        st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
+        df_evit_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]
+        if not df_evit_prod.empty:
+            top_evit = (
+                df_evit_prod.groupby("produto_nome", as_index=False)
+                .agg(Qtd=("quantidade", "sum"), Salvo_RS=("valor_total", "sum"))
+                .sort_values(by="Salvo_RS", ascending=False)
+                .head(10)
+                .rename(columns={"produto_nome": "Produto", "Salvo_RS": "Prejuízo Evitado (R$)"})
+            )
+            st.dataframe(
+                top_evit,
+                use_container_width=True,
+                hide_index=True,
+                column_config={"Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+            )
+        else:
+            st.info("Nenhuma venda promocional registrada neste mês.")
+
+        if not df_mes.empty:
+            csv_mes = df_mes[["Data_Fmt", "usuario_nome", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]].rename(columns={
+                "Data_Fmt": "Data/Hora",
+                "usuario_nome": "Responsável",
+                "acao": "Ação",
+                "motivo": "Motivo",
+                "produto_nome": "Produto",
+                "lote": "Lote",
+                "quantidade": "Qtd",
+                "valor_total": "Valor (R$)",
+                "detalhes": "Detalhes",
+            }).to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
+
+            st.download_button(
+                label=f"📥 Baixar Fechamento de {mapa_meses[mes_escolhido]} (Excel/CSV)",
+                data=csv_mes,
+                file_name=f"relatorio_mensal_{loja['nome_loja'].lower().replace(' ', '_')}_{mes_escolhido}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+    else:
+        st.info("Ainda não há movimentações registradas para gerar o relatório mensal.")
+
+def _renderizar_aba_auditoria():
+    if logs_auditoria:
+        df_logs = pd.DataFrame(logs_auditoria)
+        dt_logs_parsed = pd.to_datetime(df_logs["criado_em"], errors="coerce")
+        if dt_logs_parsed.dt.tz is not None:
+            dt_logs_local = dt_logs_parsed.dt.tz_convert("America/Sao_Paulo")
+        else:
+            dt_logs_local = dt_logs_parsed.dt.tz_localize("UTC").dt.tz_convert("America/Sao_Paulo")
+
+        df_logs["Mes_Ano"] = dt_logs_local.dt.strftime("%Y-%m").fillna(hoje.strftime("%Y-%m"))
+        df_logs["Data/Hora"] = dt_logs_local.dt.strftime("%d/%m/%Y %H:%M").fillna("—")
+        df_logs["Responsável"] = df_logs["usuario_nome"].astype(str) + " (" + df_logs["usuario_cargo"].astype(str) + ")"
+        cols_log = ["Data/Hora", "Responsável", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]
+        st.dataframe(
+            df_logs[cols_log].rename(columns={
+                "acao": "Ação",
+                "motivo": "Motivo",
+                "produto_nome": "Produto",
+                "lote": "Lote",
+                "quantidade": "Qtd",
+                "valor_total": "Valor (R$)",
+                "detalhes": "Detalhes",
+            }),
+            use_container_width=True,
+            hide_index=True,
+            column_config={"Valor (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+        )
+
+        if PODE_EXCLUIR_AUDITORIA and "id" in df_logs.columns:
+            with st.expander("🗑️ Gerenciar / Excluir Registros do Histórico (Exclusivo Admin)"):
+                st.warning("⚠️ Atenção: a exclusão remove definitivamente os registros selecionados e recalcula os indicadores financeiros e o relatório mensal.")
+
+                aba_del_sel, aba_del_mes, aba_del_tudo = st.tabs([
+                    "🎯 Excluir Registros Específicos",
+                    "📅 Excluir por Mês",
+                    "🧹 Limpar Todo o Histórico da Loja",
+                ])
+
+                with aba_del_sel:
+                    mapa_logs_del = {
+                        f"#{row_l['id']} • {row_l['Data/Hora']} | {row_l['acao']} | {row_l['produto_nome']} (Qtd: {row_l['quantidade']} | R$ {float_seguro(row_l.get('valor_total'), 0.0):,.2f})": int(row_l["id"])
+                        for _, row_l in df_logs.iterrows()
+                    }
+                    selecionados_del_lbl = st.multiselect(
+                        "Selecione os registros que deseja excluir:",
+                        list(mapa_logs_del.keys()),
+                        key="multi_del_auditoria",
+                    )
+                    confirma_sel_del = st.checkbox(
+                        "Confirmo que desejo excluir permanentemente os registros selecionados.",
+                        key="chk_confirma_del_sel",
+                    )
+                    if st.button(
+                        f"🗑️ Excluir {len(selecionados_del_lbl)} Registro(s) Selecionado(s)",
+                        type="primary",
+                        disabled=not (selecionados_del_lbl and confirma_sel_del),
+                        key="btn_exec_del_sel",
+                        use_container_width=True,
+                    ):
+                        ids_alvo = [mapa_logs_del[lbl] for lbl in selecionados_del_lbl]
+                        ok_del, msg_del = excluir_registros_auditoria(ids_registros=ids_alvo)
+                        if ok_del:
+                            st.toast(msg_del, icon="🗑️")
+                            st.success(msg_del)
+                            st.rerun()
+                        else:
+                            st.error(msg_del)
+
+                with aba_del_mes:
+                    meses_aud_disp = sorted(df_logs["Mes_Ano"].unique().tolist(), reverse=True)
+                    mapa_meses_aud = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_aud_disp}
+                    mes_del_escolhido = st.selectbox(
+                        "Selecione o mês que deseja apagar:",
+                        meses_aud_disp,
+                        format_func=lambda x: mapa_meses_aud[x],
+                        key="sel_mes_del_aud",
+                    )
+                    df_logs_mes_alvo = df_logs[df_logs["Mes_Ano"] == mes_del_escolhido]
+                    qtd_logs_mes = len(df_logs_mes_alvo)
+                    label_mes_alvo = mapa_meses_aud[mes_del_escolhido]
+
+                    st.caption(f"Foram encontrados **{qtd_logs_mes}** registro(s) no mês **{label_mes_alvo}**.")
+                    confirma_mes_del = st.checkbox(
+                        f"Confirmo que desejo apagar todos os {qtd_logs_mes} registro(s) de {label_mes_alvo}.",
+                        key="chk_confirma_del_mes",
+                    )
+                    if st.button(
+                        f"📅 Apagar Histórico de {label_mes_alvo}",
+                        type="primary",
+                        disabled=not (qtd_logs_mes > 0 and confirma_mes_del),
+                        key="btn_exec_del_mes",
+                        use_container_width=True,
+                    ):
+                        ids_mes_alvo = df_logs_mes_alvo["id"].astype(int).tolist()
+                        ok_del, msg_del = excluir_registros_auditoria(
+                            ids_registros=ids_mes_alvo,
+                            label_periodo=label_mes_alvo,
+                        )
+                        if ok_del:
+                            st.toast(msg_del, icon="🗑️")
+                            st.success(msg_del)
+                            st.rerun()
+                        else:
+                            st.error(msg_del)
+
+                with aba_del_tudo:
+                    st.caption(f"Isso removerá todos os **{len(df_logs)}** registro(s) de auditoria da loja **{loja['nome_loja']}**.")
+                    confirma_tudo_del = st.checkbox(
+                        "Confirmo que desejo apagar TODO o histórico e auditoria desta loja.",
+                        key="chk_confirma_del_tudo",
+                    )
+                    if st.button(
+                        "🧹 Apagar Todo o Histórico",
+                        type="primary",
+                        disabled=not confirma_tudo_del,
+                        key="btn_exec_del_tudo",
+                        use_container_width=True,
+                    ):
+                        ok_del, msg_del = excluir_registros_auditoria(limpar_tudo=True)
+                        if ok_del:
+                            st.toast(msg_del, icon="🗑️")
+                            st.success(msg_del)
+                            st.rerun()
+                        else:
+                            st.error(msg_del)
+    else:
+        st.info("Ainda não há movimentações registradas na auditoria desta loja.")
+
+def _renderizar_aba_equipe():
+    st.caption(f"Para acessar esta loja, a equipe deve informar o **Código da Loja (`{codigo_exibicao}`)** e a **senha individual** cadastrada abaixo.")
+    with st.form("form_novo_usuario"):
+        nome_usr = st.text_input("Nome do Funcionário *", placeholder="Ex: Carlos (Repositor)")
+        u2, u3 = st.columns([2, 1.5])
+        senha_usr = u2.text_input("Senha de acesso nesta loja *", placeholder="Ex: 1234")
+        cargo_usr = u3.selectbox("Perfil de Acesso", ["repositor", "gerente", "admin"])
+
+        if st.form_submit_button("➕ Cadastrar Funcionário", type="primary", use_container_width=True):
+            if nome_usr.strip() and senha_usr.strip():
+                try:
+                    supabase.table("usuarios_loja").insert({
+                        "loja_id": LOJA_ID,
+                        "nome": nome_usr.strip(),
+                        "senha": senha_usr.strip(),
+                        "cargo": cargo_usr,
+                        "ativo": True,
+                    }).execute()
+                    registrar_auditoria(
+                        acao="EQUIPE",
+                        produto_nome=f"Usuário: {nome_usr.strip()}",
+                        motivo="Novo acesso criado",
+                        detalhes=f"Perfil: {cargo_usr}",
+                    )
+                    st.success(f"Acesso criado para {nome_usr} ({cargo_usr})!")
+                    st.rerun()
+                except Exception:
+                    st.error("Já existe um funcionário nesta mesma loja usando essa senha. Escolha outra.")
+            else:
+                st.warning("Preencha nome e senha do funcionário.")
+
+    try:
+        equipe = (
+            supabase.table("usuarios_loja")
+            .select("id, nome, cargo, senha, ativo")
+            .eq("loja_id", LOJA_ID)
+            .order("id")
+            .execute()
+            .data
+        )
+        if equipe:
+            st.markdown("**Funcionários cadastrados nesta loja:**")
+            for emp in equipe:
+                emp_id = emp["id"]
+                ativo_atual = bool(emp.get("ativo", True))
+                st.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `{emp['senha']}` • {'🟢 Ativo' if ativo_atual else '🔴 Desativado'}")
+                c_toggle, c_del = st.columns(2)
+                label_toggle = "⏸️ Desativar" if ativo_atual else "▶️ Reativar"
+                if c_toggle.button(label_toggle, key=f"toggle_usr_{emp_id}", use_container_width=True):
+                    try:
+                        novo_status = not ativo_atual
+                        supabase.table("usuarios_loja").update({"ativo": novo_status}).eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
+                        registrar_auditoria(
+                            acao="EQUIPE",
+                            produto_nome=f"Usuário: {emp['nome']}",
+                            motivo="Acesso reativado" if novo_status else "Acesso desativado",
+                            detalhes=f"Perfil: {emp['cargo']}",
+                        )
+                        st.toast(f"Acesso de {emp['nome']} {'reativado' if novo_status else 'desativado'}!", icon="✅")
+                        st.rerun()
+                    except Exception as err_t:
+                        st.error(f"Erro ao alterar status: {err_t}")
+
+                if c_del.button("🗑️ Excluir", key=f"del_usr_{emp_id}", use_container_width=True):
+                    try:
+                        supabase.table("usuarios_loja").delete().eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
+                        registrar_auditoria(
+                            acao="EQUIPE",
+                            produto_nome=f"Usuário: {emp['nome']}",
+                            motivo="Funcionário removido",
+                            detalhes=f"Perfil: {emp['cargo']}",
+                        )
+                        st.toast(f"{emp['nome']} removido da equipe!", icon="🗑️")
+                        st.rerun()
+                    except Exception as err_d:
+                        st.error(f"Erro ao excluir funcionário: {err_d}")
+        else:
+            st.info("Nenhum funcionário cadastrado além do acesso principal da loja.")
+    except Exception as err_eq:
+        st.error(f"Erro ao carregar equipe: {err_eq}")
 
 if nomes_abas:
     opcoes_itens = (
@@ -3187,428 +3716,15 @@ if nomes_abas:
     )
 
     abas_rodape = st.tabs(nomes_abas)
-    idx_aba = 0
-
-    if not df.empty:
-        with abas_rodape[idx_aba]:
-            idx_aba += 1
-            item_escolhido_baixa = st.selectbox("Selecione o lote para dar baixa:", list(opcoes_itens.keys()), key="sel_baixa")
-            dados_baixa = opcoes_itens[item_escolhido_baixa]
-
-            with st.form("form_baixa_motivo"):
-                qtd_baixa = st.number_input(
-                    "Qtd a baixar",
-                    min_value=1,
-                    max_value=int(dados_baixa["Qtd"]),
-                    value=int(dados_baixa["Qtd"]),
-                    step=1,
-                )
-                motivo_baixa = st.selectbox(
-                    "Motivo da baixa *",
-                    [
-                        "Vendido em Promoção (Prejuízo Evitado)",
-                        "Vendido (Preço Normal)",
-                        "Avaria / Embalagem Danificada (Perda)",
-                        "Perda / Vencido / Descarte",
-                        "Ajuste de Inventário",
-                    ],
-                )
-                obs_baixa = st.text_input("Observação (opcional)", placeholder="Ex: Etiqueta 25% OFF na ponta de gôndola")
-
-                if st.form_submit_button("✅ Confirmar Baixa e Registrar Auditoria", type="primary", use_container_width=True):
-                    dar_baixa_produto(dados_baixa, qtd_baixa, motivo_baixa, obs_baixa)
-                    st.success(f"Baixa de {qtd_baixa} un. registrada ({motivo_baixa})!")
-                    st.rerun()
-
-        if PODE_EDITAR:
-            with abas_rodape[idx_aba]:
-                idx_aba += 1
-                item_escolhido_edit = st.selectbox("Selecione o produto que deseja alterar:", list(opcoes_itens.keys()), key="sel_edit")
-                dados_item = opcoes_itens[item_escolhido_edit]
-                id_edit_atual = int(dados_item["ID"])
-
-                if st.session_state["ultimo_id_editado"] != id_edit_atual:
-                    st.session_state["ultimo_id_editado"] = id_edit_atual
-                    st.session_state["edit_ean_input"] = str(dados_item.get("EAN") or "").strip()
-                    st.session_state["scanner_edit_ativo"] = False
-
-                novo_ean = st.text_input(
-                    "📟 Código de Barras / EAN:",
-                    placeholder="Editar EAN aqui ou bipar...",
-                    key="edit_ean_input",
-                    on_change=on_edit_ean_alterado,
-                )
-                lbl_cam_edit = "⏹️ Fechar Câmera" if st.session_state["scanner_edit_ativo"] else "📷 Bipar EAN"
-                if st.button(lbl_cam_edit, key="btn_cam_edit", use_container_width=True, type="secondary" if st.session_state["scanner_edit_ativo"] else "primary"):
-                    st.session_state["scanner_edit_ativo"] = not st.session_state["scanner_edit_ativo"]
-                    st.rerun()
-
-                if st.session_state["scanner_edit_ativo"]:
-                    renderizar_leitor_ao_vivo(alvo_placeholder="editar ean aqui", widget_id="reader_edit")
-
-                with st.form("form_edicao"):
-                    novo_nome = st.text_input("Nome do Produto", value=dados_item["Produto"])
-                    e_lote, e_qtd, e_val = st.columns([2, 1, 1.6])
-                    novo_lote = e_lote.text_input("Lote", value=dados_item["Lote"])
-                    nova_qtd = e_qtd.number_input("Qtd", min_value=1, value=int(dados_item["Qtd"]), step=1)
-                    nova_validade = e_val.date_input("Validade", value=dados_item["Validade_ISO"])
-
-                    e_custo, e_venda = st.columns(2)
-                    novo_custo = e_custo.number_input("Custo (R$)", min_value=0.0, value=float(dados_item["Custo Unit. (R$)"]), step=0.50, format="%.2f")
-                    nova_venda = e_venda.number_input("Venda (R$)", min_value=0.0, value=float(dados_item["Preço Venda (R$)"]), step=0.50, format="%.2f")
-
-                    novo_avariado = st.checkbox(
-                        "📦 Marcar como Produto Avariado (destinar para promoção)",
-                        value=bool(dados_item["Avariado"]),
-                    )
-
-                    if st.form_submit_button("✅ Salvar Alterações", type="primary", use_container_width=True):
-                        if novo_nome.strip():
-                            atualizar_produto(
-                                id_edit_atual,
-                                novo_nome,
-                                novo_lote,
-                                nova_qtd,
-                                novo_custo,
-                                nova_validade,
-                                nova_venda if nova_venda > 0 else None,
-                                novo_ean,
-                                avariado=novo_avariado,
-                            )
-                            st.success("Produto atualizado com sucesso!")
-                            st.rerun()
-                        else:
-                            st.error("O nome do produto não pode ficar em branco.")
-
-    if PODE_VER_CUSTOS:
-        with abas_rodape[idx_aba]:
-            idx_aba += 1
-            st.subheader("📊 Fechamento Mensal — Perdas vs. Prejuízo Evitado")
-
-            if logs_auditoria:
-                df_rel = pd.DataFrame(logs_auditoria)
-                dt_local = pd.to_datetime(df_rel["criado_em"]).dt.tz_convert("America/Sao_Paulo")
-                df_rel["Mes_Ano"] = dt_local.dt.strftime("%Y-%m")
-                df_rel["Mes_Label"] = dt_local.dt.strftime("%m/%Y")
-                df_rel["Data_Fmt"] = dt_local.dt.strftime("%d/%m/%Y %H:%M")
-                df_rel["valor_total"] = pd.to_numeric(df_rel["valor_total"], errors="coerce").fillna(0.0)
-                df_rel["quantidade"] = pd.to_numeric(df_rel["quantidade"], errors="coerce").fillna(0).astype(int)
-
-                mes_atual_key = hoje.strftime("%Y-%m")
-                meses_disponiveis = sorted(df_rel["Mes_Ano"].unique().tolist(), reverse=True)
-                if mes_atual_key not in meses_disponiveis:
-                    meses_disponiveis.insert(0, mes_atual_key)
-
-                mapa_meses = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_disponiveis}
-                mes_escolhido = st.selectbox(
-                    "Selecione o mês de referência:",
-                    meses_disponiveis,
-                    format_func=lambda x: mapa_meses[x],
-                    key="sel_mes_relatorio",
-                )
-
-                df_mes = df_rel[df_rel["Mes_Ano"] == mes_escolhido]
-                baixas_mes = df_mes[df_mes["acao"] == "BAIXA"]
-
-                evitado_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["valor_total"].sum())
-                qtd_evitado_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["quantidade"].sum())
-
-                mask_perdas_mes = baixas_mes["motivo"].astype(str).str.contains("Perda|Avaria", na=False)
-                perda_mes = float(baixas_mes[mask_perdas_mes]["valor_total"].sum())
-                qtd_perda_mes = int(baixas_mes[mask_perdas_mes]["quantidade"].sum())
-
-                normal_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Normal", na=False)]["valor_total"].sum())
-                entradas_mes = float(df_mes[df_mes["acao"].isin(["CADASTRO", "IMPORTACAO_LOTE"])]["valor_total"].sum())
-
-                total_critico_mes = evitado_mes + perda_mes
-                taxa_recuperacao = (evitado_mes / total_critico_mes * 100.0) if total_critico_mes > 0 else 100.0
-
-                rm1, rm2 = st.columns(2)
-                rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
-                rm2.metric("📉 Perda / Avaria / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
-
-                rm3, rm4 = st.columns(2)
-                rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
-                rm4.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}", delta=f"R$ {normal_mes:,.2f} venda normal")
-
-                st.divider()
-
-                st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas e Avarias)**")
-                baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
-                if not baixas_todas.empty:
-                    baixas_todas["Prejuízo Evitado (R$)"] = baixas_todas.apply(
-                        lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
-                    )
-                    baixas_todas["Perda / Avaria (R$)"] = baixas_todas.apply(
-                        lambda r: r["valor_total"] if ("Perda" in str(r.get("motivo") or "") or "Avaria" in str(r.get("motivo") or "")) else 0.0, axis=1
-                    )
-                    df_evolucao = (
-                        baixas_todas.groupby("Mes_Ano", as_index=True)[["Prejuízo Evitado (R$)", "Perda / Avaria (R$)"]]
-                        .sum()
-                        .sort_index()
-                    )
-                    df_evolucao.index = [f"{idx[5:7]}/{idx[0:4]}" for idx in df_evolucao.index]
-                    st.bar_chart(df_evolucao, color=["#10B981", "#EF4444"])
-                else:
-                    st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
-
-                st.markdown(f"**🔴 Maiores Perdas & Avarias em {mapa_meses[mes_escolhido]}**")
-                df_perdas_prod = baixas_mes[mask_perdas_mes]
-                if not df_perdas_prod.empty:
-                    top_perdas = (
-                        df_perdas_prod.groupby("produto_nome", as_index=False)
-                        .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
-                        .sort_values(by="Perda_RS", ascending=False)
-                        .head(10)
-                        .rename(columns={"produto_nome": "Produto", "Perda_RS": "Perda (R$)"})
-                    )
-                    st.dataframe(
-                        top_perdas,
-                        use_container_width=True,
-                        hide_index=True,
-                        column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
-                    )
-                else:
-                    st.success("Nenhuma perda ou avaria registrada neste mês!")
-
-                st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
-                df_evit_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]
-                if not df_evit_prod.empty:
-                    top_evit = (
-                        df_evit_prod.groupby("produto_nome", as_index=False)
-                        .agg(Qtd=("quantidade", "sum"), Salvo_RS=("valor_total", "sum"))
-                        .sort_values(by="Salvo_RS", ascending=False)
-                        .head(10)
-                        .rename(columns={"produto_nome": "Produto", "Salvo_RS": "Prejuízo Evitado (R$)"})
-                    )
-                    st.dataframe(
-                        top_evit,
-                        use_container_width=True,
-                        hide_index=True,
-                        column_config={"Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
-                    )
-                else:
-                    st.info("Nenhuma venda promocional registrada neste mês.")
-
-                if not df_mes.empty:
-                    csv_mes = df_mes[["Data_Fmt", "usuario_nome", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]].rename(columns={
-                        "Data_Fmt": "Data/Hora",
-                        "usuario_nome": "Responsável",
-                        "acao": "Ação",
-                        "motivo": "Motivo",
-                        "produto_nome": "Produto",
-                        "lote": "Lote",
-                        "quantidade": "Qtd",
-                        "valor_total": "Valor (R$)",
-                        "detalhes": "Detalhes",
-                    }).to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
-
-                    st.download_button(
-                        label=f"📥 Baixar Fechamento de {mapa_meses[mes_escolhido]} (Excel/CSV)",
-                        data=csv_mes,
-                        file_name=f"relatorio_mensal_{loja['nome_loja'].lower().replace(' ', '_')}_{mes_escolhido}.csv",
-                        mime="text/csv",
-                        use_container_width=True,
-                    )
-            else:
-                st.info("Ainda não há movimentações registradas para gerar o relatório mensal.")
-
-        with abas_rodape[idx_aba]:
-            idx_aba += 1
-            if logs_auditoria:
-                df_logs = pd.DataFrame(logs_auditoria)
-                dt_logs_local = pd.to_datetime(df_logs["criado_em"]).dt.tz_convert("America/Sao_Paulo")
-                df_logs["Mes_Ano"] = dt_logs_local.dt.strftime("%Y-%m")
-                df_logs["Data/Hora"] = dt_logs_local.dt.strftime("%d/%m/%Y %H:%M")
-                df_logs["Responsável"] = df_logs["usuario_nome"] + " (" + df_logs["usuario_cargo"] + ")"
-                cols_log = ["Data/Hora", "Responsável", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]
-                st.dataframe(
-                    df_logs[cols_log].rename(columns={
-                        "acao": "Ação",
-                        "motivo": "Motivo",
-                        "produto_nome": "Produto",
-                        "lote": "Lote",
-                        "quantidade": "Qtd",
-                        "valor_total": "Valor (R$)",
-                        "detalhes": "Detalhes",
-                    }),
-                    use_container_width=True,
-                    hide_index=True,
-                    column_config={"Valor (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
-                )
-
-                if PODE_EXCLUIR_AUDITORIA and "id" in df_logs.columns:
-                    with st.expander("🗑️ Gerenciar / Excluir Registros do Histórico (Exclusivo Admin)"):
-                        st.warning("⚠️ Atenção: a exclusão remove definitivamente os registros selecionados e recalcula os indicadores financeiros e o relatório mensal.")
-
-                        aba_del_sel, aba_del_mes, aba_del_tudo = st.tabs([
-                            "🎯 Excluir Registros Específicos",
-                            "📅 Excluir por Mês",
-                            "🧹 Limpar Todo o Histórico da Loja",
-                        ])
-
-                        with aba_del_sel:
-                            mapa_logs_del = {
-                                f"#{row_l['id']} • {row_l['Data/Hora']} | {row_l['acao']} | {row_l['produto_nome']} (Qtd: {row_l['quantidade']} | R$ {float(row_l['valor_total'] or 0):,.2f})": int(row_l["id"])
-                                for _, row_l in df_logs.iterrows()
-                            }
-                            selecionados_del_lbl = st.multiselect(
-                                "Selecione os registros que deseja excluir:",
-                                list(mapa_logs_del.keys()),
-                                key="multi_del_auditoria",
-                            )
-                            confirma_sel_del = st.checkbox(
-                                "Confirmo que desejo excluir permanentemente os registros selecionados.",
-                                key="chk_confirma_del_sel",
-                            )
-                            if st.button(
-                                f"🗑️ Excluir {len(selecionados_del_lbl)} Registro(s) Selecionado(s)",
-                                type="primary",
-                                disabled=not (selecionados_del_lbl and confirma_sel_del),
-                                key="btn_exec_del_sel",
-                                use_container_width=True,
-                            ):
-                                ids_alvo = [mapa_logs_del[lbl] for lbl in selecionados_del_lbl]
-                                ok_del, msg_del = excluir_registros_auditoria(ids_registros=ids_alvo)
-                                if ok_del:
-                                    st.toast(msg_del, icon="🗑️")
-                                    st.success(msg_del)
-                                    st.rerun()
-                                else:
-                                    st.error(msg_del)
-
-                        with aba_del_mes:
-                            meses_aud_disp = sorted(df_logs["Mes_Ano"].unique().tolist(), reverse=True)
-                            mapa_meses_aud = {m: f"{m[5:7]}/{m[0:4]}" for m in meses_aud_disp}
-                            mes_del_escolhido = st.selectbox(
-                                "Selecione o mês que deseja apagar:",
-                                meses_aud_disp,
-                                format_func=lambda x: mapa_meses_aud[x],
-                                key="sel_mes_del_aud",
-                            )
-                            df_logs_mes_alvo = df_logs[df_logs["Mes_Ano"] == mes_del_escolhido]
-                            qtd_logs_mes = len(df_logs_mes_alvo)
-                            label_mes_alvo = mapa_meses_aud[mes_del_escolhido]
-
-                            st.caption(f"Foram encontrados **{qtd_logs_mes}** registro(s) no mês **{label_mes_alvo}**.")
-                            confirma_mes_del = st.checkbox(
-                                f"Confirmo que desejo apagar todos os {qtd_logs_mes} registro(s) de {label_mes_alvo}.",
-                                key="chk_confirma_del_mes",
-                            )
-                            if st.button(
-                                f"📅 Apagar Histórico de {label_mes_alvo}",
-                                type="primary",
-                                disabled=not (qtd_logs_mes > 0 and confirma_mes_del),
-                                key="btn_exec_del_mes",
-                                use_container_width=True,
-                            ):
-                                ids_mes_alvo = df_logs_mes_alvo["id"].astype(int).tolist()
-                                ok_del, msg_del = excluir_registros_auditoria(
-                                    ids_registros=ids_mes_alvo,
-                                    label_periodo=label_mes_alvo,
-                                )
-                                if ok_del:
-                                    st.toast(msg_del, icon="🗑️")
-                                    st.success(msg_del)
-                                    st.rerun()
-                                else:
-                                    st.error(msg_del)
-
-                        with aba_del_tudo:
-                            st.caption(f"Isso removerá todos os **{len(df_logs)}** registro(s) de auditoria da loja **{loja['nome_loja']}**.")
-                            confirma_tudo_del = st.checkbox(
-                                "Confirmo que desejo apagar TODO o histórico e auditoria desta loja.",
-                                key="chk_confirma_del_tudo",
-                            )
-                            if st.button(
-                                "🧹 Apagar Todo o Histórico",
-                                type="primary",
-                                disabled=not confirma_tudo_del,
-                                key="btn_exec_del_tudo",
-                                use_container_width=True,
-                            ):
-                                ok_del, msg_del = excluir_registros_auditoria(limpar_tudo=True)
-                                if ok_del:
-                                    st.toast(msg_del, icon="🗑️")
-                                    st.success(msg_del)
-                                    st.rerun()
-                                else:
-                                    st.error(msg_del)
-            else:
-                st.info("Ainda não há movimentações registradas na auditoria desta loja.")
-
-    if PODE_GERENCIAR_EQUIPE:
-        with abas_rodape[idx_aba]:
-            st.caption(f"Para acessar esta loja, a equipe deve informar o **Código da Loja (`{codigo_exibicao}`)** e a **senha individual** cadastrada abaixo.")
-            with st.form("form_novo_usuario"):
-                nome_usr = st.text_input("Nome do Funcionário *", placeholder="Ex: Carlos (Repositor)")
-                u2, u3 = st.columns([2, 1.5])
-                senha_usr = u2.text_input("Senha de acesso nesta loja *", placeholder="Ex: 1234")
-                cargo_usr = u3.selectbox("Perfil de Acesso", ["repositor", "gerente", "admin"])
-
-                if st.form_submit_button("➕ Cadastrar Funcionário", type="primary", use_container_width=True):
-                    if nome_usr.strip() and senha_usr.strip():
-                        try:
-                            supabase.table("usuarios_loja").insert({
-                                "loja_id": LOJA_ID,
-                                "nome": nome_usr.strip(),
-                                "senha": senha_usr.strip(),
-                                "cargo": cargo_usr,
-                                "ativo": True,
-                            }).execute()
-                            registrar_auditoria(
-                                acao="EQUIPE",
-                                produto_nome=f"Usuário: {nome_usr.strip()}",
-                                motivo="Novo acesso criado",
-                                detalhes=f"Perfil: {cargo_usr}",
-                            )
-                            st.success(f"Acesso criado para {nome_usr} ({cargo_usr})!")
-                            st.rerun()
-                        except Exception:
-                            st.error("Já existe um funcionário nesta mesma loja usando essa senha. Escolha outra.")
-                    else:
-                        st.warning("Preencha nome e senha do funcionário.")
-
-            try:
-                equipe = (
-                    supabase.table("usuarios_loja")
-                    .select("id, nome, cargo, senha, ativo")
-                    .eq("loja_id", LOJA_ID)
-                    .order("id")
-                    .execute()
-                    .data
-                )
-                if equipe:
-                    st.markdown("**Funcionários cadastrados nesta loja:**")
-                    for emp in equipe:
-                        emp_id = emp["id"]
-                        ativo_atual = bool(emp.get("ativo", True))
-                        st.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `{emp['senha']}` • {'🟢 Ativo' if ativo_atual else '🔴 Desativado'}")
-                        c_toggle, c_del = st.columns(2)
-                        label_toggle = "⏸️ Desativar" if ativo_atual else "▶️ Reativar"
-                        if c_toggle.button(label_toggle, key=f"toggle_usr_{emp_id}", use_container_width=True):
-                            novo_status = not ativo_atual
-                            supabase.table("usuarios_loja").update({"ativo": novo_status}).eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
-                            registrar_auditoria(
-                                acao="EQUIPE",
-                                produto_nome=f"Usuário: {emp['nome']}",
-                                motivo="Acesso reativado" if novo_status else "Acesso desativado",
-                                detalhes=f"Perfil: {emp['cargo']}",
-                            )
-                            st.toast(f"Acesso de {emp['nome']} {'reativado' if novo_status else 'desativado'}!", icon="✅")
-                            st.rerun()
-
-                        if c_del.button("🗑️ Excluir", key=f"del_usr_{emp_id}", use_container_width=True):
-                            supabase.table("usuarios_loja").delete().eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
-                            registrar_auditoria(
-                                acao="EQUIPE",
-                                produto_nome=f"Usuário: {emp['nome']}",
-                                motivo="Funcionário removido",
-                                detalhes=f"Perfil: {emp['cargo']}",
-                            )
-                            st.toast(f"{emp['nome']} removido da equipe!", icon="🗑️")
-                            st.rerun()
-                else:
-                    st.info("Nenhum funcionário cadastrado além do acesso principal da loja.")
-            except Exception as err_eq:
-                st.error(f"Erro ao carregar equipe: {err_eq}")
+    for nome_aba, container_aba in zip(nomes_abas, abas_rodape):
+        with container_aba:
+            if nome_aba == "📤 Dar Baixa no Estoque":
+                _renderizar_aba_baixa(opcoes_itens)
+            elif nome_aba == "✏️ Editar Produto Salvo":
+                _renderizar_aba_edicao(opcoes_itens)
+            elif nome_aba == "📊 Relatório Mensal":
+                _renderizar_aba_relatorio()
+            elif nome_aba == "📜 Histórico & Auditoria":
+                _renderizar_aba_auditoria()
+            elif nome_aba == "👥 Equipe & Permissões":
+                _renderizar_aba_equipe()
