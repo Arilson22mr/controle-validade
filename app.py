@@ -31,22 +31,49 @@ def obter_senha_super_admin():
     except Exception:
         return "adminvp2026"
 
-# --- SETORES PADRÃO DE SUPERMERCADO ---
 SETORES_PADRAO = [
-    "Geral",
-    "Mercearia Seca",
-    "Arroz / Feijão / Grãos",
-    "Laticínios",
-    "Frios & Embutidos",
-    "Bebidas",
-    "Padaria & Confeitaria",
-    "Hortifrúti",
-    "Açougue / Congelados",
-    "Higiene & Limpeza",
-    "Perfumaria",
-    "Bazar / Utilidades",
+    "🥬 Hortifrúti (FLV)",
+    "🥖 Padaria",
+    "🥩 Açougue & Peixaria",
+    "🧀 Frios & Laticínios",
+    "❄️ Congelados",
+    "🛒 Mercearia",
+    "🥤 Bebidas",
+    "🧼 Higiene Pessoal",
+    "🧹 Limpeza",
+    "🐾 Pet Shop",
+    "👶 Bebês / Infantil",
+    "🏠 Utilidades / Bazar",
+    "🚗 Automotivo",
+    "📦 Geral",
     "Outro (digitar corredor...)",
 ]
+
+REGRAS_SETOR = [
+    ("🐾 Pet Shop", ["racao", "ração", "petisco", "areia p/gato", "areia", "pedigree", "whiskas", "friskies", "biskrok", "biscrok", "dentastix", "thor", "cao", "cão", "gato", "pet "]),
+    ("👶 Bebês / Infantil", ["fralda", "lenco umedecido", "lenço umedecido", "papinha", "formula infantil", "fórmula infantil", "nan ", "aptamil", "nestogeno", "mucilon"]),
+    ("🚗 Automotivo", ["lava autos", "lava-autos", "cera automotiva", "silicone", "pneu pretinho", "oleo motor", "óleo motor"]),
+    ("🧀 Frios & Laticínios", ["leite", "iogurte", "queijo", "mussarela", "muçarela", "presunto", "mortadela", "manteiga", "margarina", "requeijao", "requeijão", "creme de leite", "danone", "yakult"]),
+    ("❄️ Congelados", ["congelado", "congelada", "sorvete", "polpa", "pao de queijo", "pão de queijo", "nuggets", "lasanha", "hamburguer", "hambúrguer", "pizza", "acai", "açaí"]),
+    ("🥩 Açougue & Peixaria", ["carne", "bovina", "suina", "suína", "frango", "peito de frango", "coxa", "sobrecoxa", "file", "filé", "picanha", "alcatra", "linguica", "linguiça", "salsicha", "peixe", "tilapia", "tilápia", "salmao", "camarao"]),
+    ("🥖 Padaria", ["pao ", "pão ", "bisnaguinha", "bolo", "torrada", "rosquinha", "croissant", "sonho", "salgado", "panetone"]),
+    ("🥬 Hortifrúti (FLV)", ["banana", "maca", "maçã", "laranja", "limao", "limão", "mamao", "mamão", "melancia", "uva", "tomate", "cebola", "batata", "cenoura", "alface", "coentro", "alho", "tempero verde"]),
+    ("🥤 Bebidas", ["agua", "água", "suco", "refrigerante", "coca", "guarana", "guaraná", "fanta", "sprite", "energetico", "energético", "cerveja", "vinho", "vodka", "whisky", "cachaca", "cachaça"]),
+    ("🧼 Higiene Pessoal", ["sabonete", "shampoo", "xampu", "condicionador", "creme dental", "escova dental", "desodorante", "absorvente", "papel higienico", "papel higiênico"]),
+    ("🧹 Limpeza", ["detergente", "sabao", "sabão", "agua sanitaria", "água sanitária", "desinfetante", "amaciante", "esponja", "pano de chao", "saco de lixo", "multiuso", "veja", "ypê", "ype", "alvejante"]),
+    ("🏠 Utilidades / Bazar", ["pilha", "lampada", "lâmpada", "copo", "prato", "talher", "panela", "vassoura", "rodo", "balde", "prendedor", "fosforo", "fósforo", "carvao", "carvão"]),
+    ("🛒 Mercearia", ["arroz", "feijao", "feijão", "macarrao", "macarrão", "lamen", "lámen", "miojo", "farinha", "oleo", "óleo", "azeite", "acucar", "açúcar", "cafe", "café", "molho", "extrato", "conserva", "atum", "sardinha", "biscoito", "bolacha", "chocolate", "achocolatado", "sal ", "maionese", "ketchup", "leite condensado"]),
+]
+
+def classificar_setor_automatico(nome_produto, setor_salvo=""):
+    setor_txt = str(setor_salvo or "").strip()
+    if setor_txt and setor_txt.lower() not in ("geral", "📦 geral", "none", "nan"):
+        return setor_txt
+    nome_lower = f" {str(nome_produto or '').strip().lower()} "
+    for setor_destino, palavras in REGRAS_SETOR:
+        if any(p in nome_lower for p in palavras):
+            return setor_destino
+    return "📦 Geral"
 
 # --- HELPERS DE ASSINATURA / VENCIMENTO SAAS ---
 DIAS_TOLERANCIA_ASSINATURA = 3
@@ -2083,7 +2110,7 @@ for item in produtos_salvos:
     venda_unit = float(item.get("preco_venda") or 0)
     valor_lote = custo_unit * int(item["quantidade"])
     eh_avariado, lote_exib = extrair_info_lote(item.get("lote"))
-    setor_item = str(item.get("setor") or "Geral").strip() or "Geral"
+    setor_item = classificar_setor_automatico(item["nome"], item.get("setor"))
 
     ean_item = str(item.get("ean") or "").strip()
     if not ean_item:
@@ -2725,10 +2752,8 @@ if dados_processados:
                 use_container_width=True
             )
 
-    setores_existentes = sorted(df["Setor"].unique().tolist())
-    col_busca, col_setor_f, col_filtro = st.columns([2.2, 1.5, 1.8])
-    termo_busca = col_busca.text_input("🔍 Buscar produto ou lote:", placeholder="Ex: Leite, Lote 42...")
-    filtro_setor_tbl = col_setor_f.selectbox("📍 Filtrar por Setor:", ["Todos os Setores"] + setores_existentes)
+    col_busca, col_filtro = st.columns([2.4, 2.0])
+    termo_busca = col_busca.text_input("🔍 Buscar produto ou lote:", placeholder="Ex: Leite, Ração, Lote 42...")
     filtro_status = col_filtro.selectbox(
         "Filtrar por situação:",
         [
@@ -2745,13 +2770,10 @@ if dados_processados:
     df_filtrado = df.copy()
     if termo_busca.strip():
         mask = (
-            df_filtrado["Produto"].str.contains(termo_busca, case=False, na=False) |
-            df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False)
+                df_filtrado["Produto"].str.contains(termo_busca, case=False, na=False) |
+                df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False)
         )
         df_filtrado = df_filtrado[mask]
-
-    if filtro_setor_tbl != "Todos os Setores":
-        df_filtrado = df_filtrado[df_filtrado["Setor"] == filtro_setor_tbl]
 
     if filtro_status == "Apenas Críticos (≤ 30 dias) e Avariados":
         df_filtrado = df_filtrado[(df_filtrado["Dias Restantes"] <= 30) | (df_filtrado["Avariado"] == True)]
@@ -2768,16 +2790,40 @@ if dados_processados:
             "Status", "Setor", "Produto", "Lote", "Qtd", "Validade", "Dias Restantes", "Ronda Hoje", "Ação / Etiqueta"
         ]
 
-    df_exibicao_tbl = df_filtrado.rename(columns={"Info_Conferencia": "Ronda Hoje"})
-    st.dataframe(
-        df_exibicao_tbl[colunas_visiveis],
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-            "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
-        }
-    )
+    # --- ABAS HORIZONTAIS POR SEÇÃO DO MERCADO ---
+    df_base_tabs = df_filtrado.rename(columns={"Info_Conferencia": "Ronda Hoje"})
+    contagem_setores = df_base_tabs["Setor"].value_counts()
+    setores_ativos = contagem_setores.index.tolist()
+
+    labels_tabs = [f"📋 Todos ({len(df_base_tabs)})"] + [
+        f"{setor_nm} ({int(contagem_setores[setor_nm])})" for setor_nm in setores_ativos
+    ]
+    tabs_secoes = st.tabs(labels_tabs)
+
+    with tabs_secoes[0]:
+        st.dataframe(
+            df_base_tabs[colunas_visiveis],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+                "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            }
+        )
+
+    colunas_sem_setor = [c for c in colunas_visiveis if c != "Setor"]
+    for idx_sec, setor_nm in enumerate(setores_ativos, start=1):
+        with tabs_secoes[idx_sec]:
+            df_sec = df_base_tabs[df_base_tabs["Setor"] == setor_nm]
+            st.dataframe(
+                df_sec[colunas_sem_setor],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "Custo Unit. (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+                    "Total Lote (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+                }
+            )
 
     itens_promocao = df[df["Desconto_Pct"] > 0]
     if not itens_promocao.empty:
