@@ -1,4 +1,4 @@
-codigo_atualizado = r'''import streamlit as st
+import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
 import requests
@@ -14,7 +14,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
-# --- ESTILO VISUAL MOBILE-FIRST & LIMPO (ESCONDE MENU TÉCNICO DO STREAMLIT) ---
+# --- ESTILO VISUAL MOBILE-FIRST & LIMPO (INSPIRADO NO PAINEL DA IMAGEM) ---
 st.markdown("""
     <style>
         #MainMenu {visibility: hidden;}
@@ -22,15 +22,17 @@ st.markdown("""
         header {visibility: hidden;}
 
         .block-container {
-            padding-top: 1rem !important;
+            padding-top: 0.9rem !important;
             padding-bottom: 4.5rem !important;
+            max-width: 1280px !important;
         }
 
-        /* Área de toque confortável (>= 48px) para uso com uma mão na gôndola */
+        /* Área de toque confortável (>= 46px) para uso na gôndola */
         .stButton > button {
-            min-height: 48px !important;
+            min-height: 46px !important;
             border-radius: 12px !important;
             font-weight: 700 !important;
+            transition: all 0.15s ease;
         }
 
         div[data-baseweb="input"] input,
@@ -39,32 +41,141 @@ st.markdown("""
             border-radius: 10px !important;
         }
 
-        /* Cards de alto contraste para leitura sob luz de loja sem rolagem lateral */
-        .vp-mobile-card {
+        /* Barra superior escura */
+        .vp-topbar {
+            background: #0F1E28;
+            color: #F8FAFC;
+            border-radius: 16px;
+            padding: 14px 18px;
+            margin-bottom: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            box-shadow: 0 6px 18px rgba(15, 30, 40, 0.12);
+        }
+        .vp-topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        .vp-logo-box {
+            width: 40px;
+            height: 40px;
+            border-radius: 11px;
+            background: #10B981;
+            color: #06281E;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            font-weight: 900;
+        }
+        .vp-brand-title {
+            font-size: 1.15rem;
+            font-weight: 800;
+            line-height: 1.15;
+            color: #FFFFFF;
+        }
+        .vp-store-pill {
+            background: rgba(16, 185, 129, 0.18);
+            color: #6EE7B7;
+            border: 1px solid rgba(110, 231, 183, 0.35);
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-left: 6px;
+        }
+        .vp-brand-sub {
+            font-size: 0.8rem;
+            color: #94A3B8;
+        }
+        .vp-user-chip {
+            background: #1B2E3C;
+            border: 1px solid #2C4659;
+            color: #E2E8F0;
+            padding: 7px 12px;
+            border-radius: 12px;
+            font-size: 0.82rem;
+            font-weight: 700;
+        }
+
+        /* Cartões de resumo no topo */
+        .vp-kpi-card {
             background: #FFFFFF;
             border: 1px solid #E2E8F0;
-            border-left: 6px solid #1D8A5A;
-            border-radius: 14px;
-            padding: 13px 15px;
-            margin-bottom: 10px;
+            border-radius: 16px;
+            padding: 14px 16px;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+            margin-bottom: 8px;
+        }
+        .vp-kpi-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.76rem;
+            font-weight: 800;
+            letter-spacing: 0.04em;
+            color: #475569;
+            text-transform: uppercase;
+        }
+        .vp-kpi-num {
+            font-size: 2rem;
+            font-weight: 900;
+            line-height: 1.15;
+            margin: 6px 0 4px 0;
+        }
+        .vp-kpi-foot {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 0.78rem;
+            color: #64748B;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+        .vp-kpi-tag {
+            font-size: 0.72rem;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #F1F5F9;
+            color: #1E293B;
+        }
+
+        /* Cards de produto em grelha */
+        .vp-mobile-card {
+            background: #FFFFFF;
+            border: 1.5px solid #E2E8F0;
+            border-left: 6px solid #10B981;
+            border-radius: 16px;
+            padding: 15px 16px;
+            margin-bottom: 8px;
             color: #13222E;
-            box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.04);
         }
         .vp-card-vencido {
-            border-left-color: #DC2626;
-            background: #FEF2F2;
+            border-color: #FECACA;
+            border-left-color: #EF4444;
+            background: #FFFDFD;
         }
         .vp-card-avariado {
+            border-color: #DDD6FE;
             border-left-color: #7C3AED;
-            background: #F5F3FF;
+            background: #FEFCFF;
         }
         .vp-card-urgente {
-            border-left-color: #EA580C;
-            background: #FFF7ED;
+            border-color: #FED7AA;
+            border-left-color: #F97316;
+            background: #FFFEFC;
         }
         .vp-card-atencao {
-            border-left-color: #D97706;
-            background: #FFFBEB;
+            border-color: #FDE68A;
+            border-left-color: #EAB308;
+            background: #FFFFFF;
         }
         .vp-card-top {
             display: flex;
@@ -72,34 +183,65 @@ st.markdown("""
             align-items: center;
             gap: 8px;
             flex-wrap: wrap;
-            margin-bottom: 6px;
+            margin-bottom: 8px;
         }
         .vp-status-badge {
-            font-size: 0.78rem;
+            font-size: 0.76rem;
             font-weight: 800;
-            padding: 3px 10px;
+            padding: 4px 10px;
             border-radius: 999px;
             background: #F1F5F9;
-            color: #13222E;
+            color: #0F172A;
+        }
+        .vp-qtd-pill {
+            font-size: 0.78rem;
+            font-weight: 800;
+            padding: 4px 10px;
+            border-radius: 999px;
+            background: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            color: #1E293B;
         }
         .vp-prod-title {
-            font-size: 1.05rem;
+            font-size: 1.08rem;
             font-weight: 800;
-            color: #13222E;
-            margin: 2px 0 4px 0;
+            color: #0F172A;
+            margin: 2px 0 5px 0;
         }
         .vp-prod-meta {
-            font-size: 0.85rem;
+            font-size: 0.84rem;
             color: #475569;
         }
         .vp-promo-box {
-            margin-top: 8px;
-            padding: 7px 10px;
-            border-radius: 8px;
-            background: #ECFDF5;
-            color: #065F46;
-            font-size: 0.86rem;
+            margin-top: 10px;
+            padding: 9px 12px;
+            border-radius: 10px;
+            background: #FFFBEB;
+            border: 1px solid #FDE68A;
+            color: #78350F;
+            font-size: 0.85rem;
             font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .vp-promo-vencido {
+            background: #FEF2F2;
+            border-color: #FECACA;
+            color: #991B1B;
+        }
+        .vp-price-strike {
+            text-decoration: line-through;
+            color: #94A3B8;
+            font-weight: 600;
+            margin-right: 6px;
+        }
+        .vp-price-now {
+            color: #DC2626;
+            font-weight: 900;
+            font-size: 0.96rem;
         }
     </style>
 """, unsafe_allow_html=True)
@@ -415,9 +557,12 @@ def buscar_loja_por_codigo(codigo_loja):
         pass
 
     if codigo.isdigit():
-        res_id = supabase.table("lojas").select("*").eq("id", int(codigo)).limit(1).execute()
-        if res_id.data:
-            return res_id.data[0]
+        try:
+            res_id = supabase.table("lojas").select("*").eq("id", int(codigo)).limit(1).execute()
+            if res_id.data:
+                return res_id.data[0]
+        except Exception:
+            pass
 
     return None
 
@@ -536,8 +681,18 @@ def verificar_login():
 
     col_esq, col_centro, col_dir = st.columns([0.2, 2.6, 0.2])
     with col_centro:
-        st.title("📅 ValidadePro")
-        st.subheader("Acesso ao Sistema")
+        st.markdown("""
+        <div class="vp-topbar">
+            <div class="vp-topbar-left">
+                <div class="vp-logo-box">📅</div>
+                <div>
+                    <div class="vp-brand-title">ValidadePro <span class="vp-store-pill">GESTÃO DE ESTOQUE</span></div>
+                    <div class="vp-brand-sub">Acesso ao Sistema • Validades, Avarias e Etiquetas</div>
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
         aba_loja, aba_rede, aba_sa = st.tabs([
             "🏪 Acesso Loja / Equipe",
             "🏢 Painel Matriz / Rede",
@@ -627,9 +782,19 @@ def _executar_update_com_fallback_saas(tabela, reg_id, dados_completos, campos_o
             return False, str(err2)
 
 def renderizar_painel_super_admin(sessao):
-    col_t, col_s = st.columns([4, 1])
-    col_t.title("👑 ValidadePro — Gestão de Clientes & Mensalidades")
-    col_t.caption("Painel Super-Admin • Acesso Completo Liberado para Todos os Clientes • Controle de Mensalidades e Bloqueios")
+    col_t, col_s = st.columns([5, 1])
+    with col_t:
+        st.markdown("""
+        <div class="vp-topbar">
+            <div class="vp-topbar-left">
+                <div class="vp-logo-box">👑</div>
+                <div>
+                    <div class="vp-brand-title">ValidadePro <span class="vp-store-pill">SUPER-ADMIN</span></div>
+                    <div class="vp-brand-sub">Gestão de Clientes • Mensalidades e Bloqueios</div>
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
     if col_s.button("Sair 🔒", use_container_width=True):
         st.session_state["sessao_vp"] = None
@@ -736,7 +901,6 @@ def renderizar_painel_super_admin(sessao):
         "➕ Cadastrar Nova Loja ou Rede",
     ])
 
-    # --- ABA 1: GERENCIAR LOJAS ---
     with aba_sa_lojas:
         if linhas_lojas_saas:
             df_sa_lojas = pd.DataFrame(linhas_lojas_saas)
@@ -875,7 +1039,6 @@ def renderizar_painel_super_admin(sessao):
         else:
             st.info("Nenhuma loja cadastrada ainda.")
 
-    # --- ABA 2: GERENCIAR REDES / MATRIZES ---
     with aba_sa_redes:
         if linhas_redes_saas:
             df_sa_redes = pd.DataFrame(linhas_redes_saas)
@@ -982,7 +1145,6 @@ def renderizar_painel_super_admin(sessao):
         else:
             st.info("Nenhuma rede cadastrada ainda.")
 
-    # --- ABA 3: CADASTRAR NOVA LOJA OU REDE ---
     with aba_sa_novo:
         st.info("✅ **Acesso Único Completo:** todas as lojas e redes cadastradas já recebem 100% das funcionalidades liberadas automaticamente.")
         aba_n_lj, aba_n_rd = st.tabs(["🏪 Nova Loja / Filial", "🏢 Nova Rede / Matriz"])
@@ -1081,15 +1243,25 @@ def renderizar_painel_rede(sessao):
     tem_retorno_sa = "retorno_super_admin" in sessao and sessao["retorno_super_admin"] is not None
 
     if tem_retorno_sa:
-        col_t, col_voltar_sa, col_s = st.columns([3.5, 1.5, 1])
+        col_t, col_voltar_sa, col_s = st.columns([4, 1.4, 1])
         if col_voltar_sa.button("👑 Super-Admin", use_container_width=True):
             st.session_state["sessao_vp"] = sessao["retorno_super_admin"]
             st.rerun()
     else:
-        col_t, col_s = st.columns([4.5, 1])
+        col_t, col_s = st.columns([5, 1])
 
-    col_t.title(f"🏢 {rede['nome_rede']} — Painel Executivo")
-    col_t.caption(f"Visão Consolidada Multi-Loja • {len(filiais)} filial(is) conectada(s)")
+    with col_t:
+        st.markdown(f"""
+        <div class="vp-topbar">
+            <div class="vp-topbar-left">
+                <div class="vp-logo-box">🏢</div>
+                <div>
+                    <div class="vp-brand-title">{rede['nome_rede']} <span class="vp-store-pill">MATRIZ / REDE</span></div>
+                    <div class="vp-brand-sub">Visão Consolidada Multi-Loja • {len(filiais)} filial(is) conectada(s)</div>
+                </div>
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
 
     if col_s.button("Sair 🔒", use_container_width=True):
         st.session_state["sessao_vp"] = None
@@ -1318,6 +1490,12 @@ LABELS_CARGO = {
     "gerente": "🛡️ Gerente",
     "repositor": "📦 Repositor",
 }
+
+st.session_state.setdefault("navegacao_topo", "Estoque")
+st.session_state.setdefault("filtro_status_pill", "Todos")
+st.session_state.setdefault("forcar_abrir_cadastro", False)
+st.session_state.setdefault("forcar_abrir_gondola", False)
+st.session_state.setdefault("forcar_abrir_etiquetas", False)
 
 # --- 2. AUDITORIA DE MOVIMENTAÇÕES ---
 def registrar_auditoria(acao, produto_nome, lote="-", quantidade=0, valor_total=0.0, motivo="", detalhes=""):
@@ -2010,30 +2188,54 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
         return True, f"Resumo com {len(criticos)} item(ns) enviado para o Telegram!"
     return False, f"Erro no Telegram: {resposta.text}"
 
-# --- 6. CABEÇALHO DA LOJA ---
+# --- 6. CABEÇALHO DA LOJA + NAVEGAÇÃO RÁPIDA ---
 codigo_exibicao = loja.get("codigo_loja") or LOJA_ID
 tem_retorno_rede = "retorno_rede" in sessao_atual and sessao_atual["retorno_rede"] is not None
 tem_retorno_sa = "retorno_super_admin" in sessao_atual and sessao_atual["retorno_super_admin"] is not None
 
-if tem_retorno_rede:
-    col_tit, col_voltar, col_sair = st.columns([3.5, 1.4, 1])
-    if col_voltar.button("🏢 Voltar p/ Rede", use_container_width=True):
-        st.session_state["sessao_vp"] = sessao_atual["retorno_rede"]
-        st.rerun()
-elif tem_retorno_sa:
-    col_tit, col_voltar, col_sair = st.columns([3.5, 1.5, 1])
-    if col_voltar.button("👑 Super-Admin", use_container_width=True):
-        st.session_state["sessao_vp"] = sessao_atual["retorno_super_admin"]
-        st.rerun()
-else:
-    col_tit, col_sair = st.columns([4.5, 1])
+col_bar, col_acao_top = st.columns([5.2, 1.3])
+with col_bar:
+    st.markdown(f"""
+    <div class="vp-topbar">
+        <div class="vp-topbar-left">
+            <div class="vp-logo-box">📅</div>
+            <div>
+                <div class="vp-brand-title">ValidadePro <span class="vp-store-pill">LOJA #{codigo_exibicao}</span></div>
+                <div class="vp-brand-sub">{loja['nome_loja']}</div>
+            </div>
+        </div>
+        <div class="vp-user-chip">👤 {usuario['nome']} • {LABELS_CARGO.get(CARGO, CARGO)}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-col_tit.title(f"📅 {loja['nome_loja']}")
-col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario['nome']}** ({LABELS_CARGO.get(CARGO, CARGO)})")
+with col_acao_top:
+    if tem_retorno_rede:
+        if st.button("🏢 Rede", use_container_width=True):
+            st.session_state["sessao_vp"] = sessao_atual["retorno_rede"]
+            st.rerun()
+    elif tem_retorno_sa:
+        if st.button("👑 Admin", use_container_width=True):
+            st.session_state["sessao_vp"] = sessao_atual["retorno_super_admin"]
+            st.rerun()
+    if st.button("Sair 🔒", key="btn_sair_loja_top", use_container_width=True):
+        st.session_state["sessao_vp"] = None
+        st.query_params.clear()
+        st.rerun()
 
-if col_sair.button("Sair 🔒", use_container_width=True):
-    st.session_state["sessao_vp"] = None
-    st.query_params.clear()
+nav1, nav2, nav3, nav4 = st.columns(4)
+if nav1.button("📦 Estoque", key="nav_btn_estoque", use_container_width=True, type="primary" if st.session_state["navegacao_topo"] == "Estoque" else "secondary"):
+    st.session_state["navegacao_topo"] = "Estoque"
+    st.rerun()
+if nav2.button("🔍 Gôndola", key="nav_btn_gondola", use_container_width=True, type="primary" if st.session_state["navegacao_topo"] == "Gôndola" else "secondary"):
+    st.session_state["navegacao_topo"] = "Gôndola"
+    st.session_state["forcar_abrir_gondola"] = True
+    st.rerun()
+if nav3.button("🏷️ Placas A4", key="nav_btn_placas", use_container_width=True, type="primary" if st.session_state["navegacao_topo"] == "Placas A4" else "secondary"):
+    st.session_state["navegacao_topo"] = "Placas A4"
+    st.session_state["forcar_abrir_etiquetas"] = True
+    st.rerun()
+if nav4.button("📊 Relatório", key="nav_btn_relatorio", use_container_width=True, type="primary" if st.session_state["navegacao_topo"] == "Relatório" else "secondary"):
+    st.session_state["navegacao_topo"] = "Relatório"
     st.rerun()
 
 # --- 7. PROCESSAMENTO DOS DADOS ---
@@ -2057,6 +2259,8 @@ qtd_vencidos = 0
 qtd_urgentes = 0
 qtd_atencao = 0
 qtd_avariados = 0
+qtd_ok = 0
+qtd_criticos = 0
 risco_financeiro_30d = 0.0
 
 for item in produtos_salvos:
@@ -2091,6 +2295,10 @@ for item in produtos_salvos:
         risco_financeiro_30d += valor_lote
     else:
         status = "🟢 OK"
+        qtd_ok += 1
+
+    if dias_restantes <= 30 or eh_avariado:
+        qtd_criticos += 1
 
     sug = calcular_sugestao_promocao(
         dias_restantes,
@@ -2132,27 +2340,53 @@ perda_descarte_total = sum(
 )
 
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
+kc1, kc2, kc3, kc4 = st.columns(4)
+with kc1:
+    st.markdown(f"""
+    <div class="vp-kpi-card" style="border-top: 4px solid #EF4444;">
+        <div class="vp-kpi-head"><span>VENCIDOS</span><span>🔴</span></div>
+        <div class="vp-kpi-num" style="color: #DC2626;">{qtd_vencidos}</div>
+        <div class="vp-kpi-foot"><span>Retirar da gôndola</span><span class="vp-kpi-tag">Retirar</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
+with kc2:
+    st.markdown(f"""
+    <div class="vp-kpi-card" style="border-top: 4px solid #F97316;">
+        <div class="vp-kpi-head"><span>URGENTES ≤7D</span><span>🟠</span></div>
+        <div class="vp-kpi-num" style="color: #EA580C;">{qtd_urgentes}</div>
+        <div class="vp-kpi-foot"><span>Liquidação imediata</span><span class="vp-kpi-tag">40% OFF</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
+with kc3:
+    st.markdown(f"""
+    <div class="vp-kpi-card" style="border-top: 4px solid #EAB308;">
+        <div class="vp-kpi-head"><span>ATENÇÃO ≤30D</span><span>🟡</span></div>
+        <div class="vp-kpi-num" style="color: #CA8A04;">{qtd_atencao}</div>
+        <div class="vp-kpi-foot"><span>Promoção preventiva</span><span class="vp-kpi-tag">15-25%</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
+with kc4:
+    st.markdown(f"""
+    <div class="vp-kpi-card" style="border-top: 4px solid #7C3AED;">
+        <div class="vp-kpi-head"><span>AVARIADOS</span><span>🟣</span></div>
+        <div class="vp-kpi-num" style="color: #7C3AED;">{qtd_avariados}</div>
+        <div class="vp-kpi-foot"><span>Destinar para oferta</span><span class="vp-kpi-tag">Promoção</span></div>
+    </div>
+    """, unsafe_allow_html=True)
+
 if PODE_VER_CUSTOS:
-    k1, k2, k3 = st.columns(3)
-    k1.metric("📦 Total de Lotes", len(dados_processados), delta=f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else None, delta_color="off")
-    k2.metric("🔴 Vencidos", qtd_vencidos)
-    k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
-
-    k4, k5, k6 = st.columns(3)
-    k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
-    k5.metric("💰 Risco (≤ 30d / Avaria)", f"R$ {risco_financeiro_30d:,.2f}")
-    k6.metric("🛡️ Prejuízo Evitado", f"R$ {prejuizo_evitado_total:,.2f}", delta=f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else None, delta_color="inverse")
-else:
-    k1, k2, k3 = st.columns(3)
-    k1.metric("📦 Total de Lotes", len(dados_processados))
-    k2.metric("🔴 Vencidos", qtd_vencidos)
-    k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
-
-    k4, k5 = st.columns(2)
-    k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
-    k5.metric("🟣 Avariados", qtd_avariados)
-
-st.divider()
+    m_fin1, m_fin2, m_fin3 = st.columns(3)
+    m_fin1.metric("📦 Total de Lotes", len(dados_processados))
+    m_fin2.metric("💰 Risco (≤ 30d / Avaria)", f"R$ {risco_financeiro_30d:,.2f}")
+    m_fin3.metric(
+        "🛡️ Prejuízo Evitado",
+        f"R$ {prejuizo_evitado_total:,.2f}",
+        delta=f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else None,
+        delta_color="inverse",
+    )
 
 # --- 8.5. CONSULTADOR DE GÔNDOLA (PREÇO VAREJO + ESTOQUE & MOVIMENTAÇÃO + BAIXA RÁPIDA) ---
 st.session_state.setdefault("scanner_consulta_ativo", False)
@@ -2188,7 +2422,13 @@ def log_corresponde_ao_produto(log, nome_prod, ean_prod):
         return True
     return False
 
-with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última Entrada e Baixa Rápida)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
+abrir_gondola_exp = (
+    st.session_state["scanner_consulta_ativo"]
+    or bool(st.session_state["consulta_gondola_input"])
+    or st.session_state.pop("forcar_abrir_gondola", False)
+)
+
+with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última Entrada e Baixa Rápida)", expanded=abrir_gondola_exp):
     termo_consulta = st.text_input(
         "Pesquisar por EAN, Cód. Reduzido (ID) ou Nome:",
         placeholder="Consulte aqui por EAN, ID ou nome...",
@@ -2425,6 +2665,7 @@ expandir_cadastro = (
     or bool(st.session_state["cad_ean"])
     or st.session_state["scanner_avaria_ativo"]
     or bool(st.session_state["av_ean"])
+    or st.session_state.pop("forcar_abrir_cadastro", False)
 )
 
 with st.expander(titulo_expander, expanded=expandir_cadastro):
@@ -2659,50 +2900,92 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
 
-    if PODE_ENVIAR_TELEGRAM:
-        if st.button("📲 Enviar Alerta Crítico (≤ 30 dias / Avarias) no Telegram", use_container_width=True):
-            ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
-            if ok:
-                st.toast(msg, icon="✅")
-                st.success(msg)
-            else:
-                st.warning(msg)
-
-        df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em", "Avariado"])
-        csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
-        st.download_button(
-            label="📥 Baixar Planilha (Excel/CSV)",
-            data=csv,
-            file_name=f"estoque_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.csv",
-            mime="text/csv",
-            use_container_width=True,
+    b_act1, b_act2, b_act3 = st.columns([2, 1.5, 1.5])
+    with b_act1:
+        termo_busca = st.text_input(
+            "🔍 Buscar produto, EAN ou lote",
+            placeholder="Buscar produto, EAN ou lote...",
+            label_visibility="collapsed",
+        )
+    with b_act2:
+        if st.button("📷 Bip / Cadastrar", key="btn_rapido_bip_cad", use_container_width=True, type="primary"):
+            st.session_state["forcar_abrir_cadastro"] = True
+            st.rerun()
+    with b_act3:
+        modo_visualizacao = st.selectbox(
+            "Visualização:",
+            ["📱 Cards Mobile", "📊 Tabela Completa"],
+            index=0,
+            label_visibility="collapsed",
         )
 
-    termo_busca = st.text_input("🔍 Buscar por nome do produto ou lote:", placeholder="Ex: Leite, Lote 42...")
-    c_filt, c_vis = st.columns([2, 1])
-    filtro_status = c_filt.selectbox(
+    pills_config = [
+        ("Todos", f"Todos ({len(dados_processados)})"),
+        ("Apenas Críticos (≤ 30 dias) e Avariados", f"🚨 Críticos ({qtd_criticos})"),
+        ("🔴 VENCIDO", f"🔴 Vencidos ({qtd_vencidos})"),
+        ("🟠 URGENTE (≤ 7d)", f"🟠 Urgentes ≤7d ({qtd_urgentes})"),
+        ("🟣 AVARIADO (Promoção)", f"🟣 Avariados ({qtd_avariados})"),
+        ("🟢 OK", f"🟢 Em dia ({qtd_ok})"),
+    ]
+    pill_cols = st.columns(len(pills_config))
+    for idx_p, (val_pill, lbl_pill) in enumerate(pills_config):
+        ativo_p = st.session_state["filtro_status_pill"] == val_pill
+        if pill_cols[idx_p].button(
+            lbl_pill,
+            key=f"pill_filtro_{idx_p}",
+            use_container_width=True,
+            type="primary" if ativo_p else "secondary",
+        ):
+            st.session_state["filtro_status_pill"] = val_pill
+            st.rerun()
+
+    c_filt_extra, c_tg, c_csv = st.columns([2.2, 1.4, 1.4])
+    opcoes_select_status = [
+        "Todos",
+        "Apenas Críticos (≤ 30 dias) e Avariados",
+        "🔴 VENCIDO",
+        "🟣 AVARIADO (Promoção)",
+        "🟠 URGENTE (≤ 7d)",
+        "🟡 ATENÇÃO (≤ 30d)",
+        "🟢 OK",
+    ]
+    idx_atual_select = opcoes_select_status.index(st.session_state["filtro_status_pill"]) if st.session_state["filtro_status_pill"] in opcoes_select_status else 0
+    filtro_status = c_filt_extra.selectbox(
         "Filtrar por situação:",
-        [
-            "Todos",
-            "Apenas Críticos (≤ 30 dias) e Avariados",
-            "🔴 VENCIDO",
-            "🟣 AVARIADO (Promoção)",
-            "🟠 URGENTE (≤ 7d)",
-            "🟡 ATENÇÃO (≤ 30d)",
-            "🟢 OK",
-        ]
+        opcoes_select_status,
+        index=idx_atual_select,
+        label_visibility="collapsed",
     )
-    modo_visualizacao = c_vis.selectbox(
-        "Visualização:",
-        ["📱 Cards Mobile", "📊 Tabela Completa"],
-        index=0,
-    )
+    if filtro_status != st.session_state["filtro_status_pill"]:
+        st.session_state["filtro_status_pill"] = filtro_status
+        st.rerun()
+
+    if PODE_ENVIAR_TELEGRAM:
+        with c_tg:
+            if st.button("📲 Telegram", key="btn_tg_topo", use_container_width=True):
+                ok, msg = enviar_resumo_telegram(produtos_salvos, loja.get("telegram_chat_id"), loja["nome_loja"])
+                if ok:
+                    st.toast(msg, icon="✅")
+                    st.success(msg)
+                else:
+                    st.warning(msg)
+        with c_csv:
+            df_export = df.drop(columns=["Validade_ISO", "Preco_De", "Preco_Por", "Desconto_Pct", "Criado_Em", "Avariado"])
+            csv = df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig")
+            st.download_button(
+                label="📥 CSV",
+                data=csv,
+                file_name=f"estoque_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
 
     df_filtrado = df.copy()
     if termo_busca.strip():
         mask = (
             df_filtrado["Produto"].str.contains(termo_busca, case=False, na=False) |
-            df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False)
+            df_filtrado["Lote"].str.contains(termo_busca, case=False, na=False) |
+            df_filtrado["EAN"].str.contains(termo_busca, case=False, na=False)
         )
         df_filtrado = df_filtrado[mask]
 
@@ -2715,35 +2998,68 @@ if dados_processados:
         if df_filtrado.empty:
             st.info("Nenhum produto encontrado para o filtro selecionado.")
         else:
-            for _, row_c in df_filtrado.iterrows():
-                dias_c = int(row_c["Dias Restantes"])
-                if dias_c < 0:
-                    card_cls = "vp-card-vencido"
-                elif row_c["Avariado"]:
-                    card_cls = "vp-card-avariado"
-                elif dias_c <= 7:
-                    card_cls = "vp-card-urgente"
-                elif dias_c <= 30:
-                    card_cls = "vp-card-atencao"
-                else:
-                    card_cls = ""
+            lista_cards = list(df_filtrado.iterrows())
+            for i in range(0, len(lista_cards), 2):
+                grid_cols = st.columns(2)
+                for j in range(2):
+                    if i + j >= len(lista_cards):
+                        break
+                    _, row_c = lista_cards[i + j]
+                    dias_c = int(row_c["Dias Restantes"])
+                    if dias_c < 0:
+                        card_cls = "vp-card-vencido"
+                        dias_badge = f"VENCIDO há {abs(dias_c)}d"
+                    elif row_c["Avariado"]:
+                        card_cls = "vp-card-avariado"
+                        dias_badge = f"AVARIADO ({dias_c}d)"
+                    elif dias_c <= 7:
+                        card_cls = "vp-card-urgente"
+                        dias_badge = f"URGENTE ({dias_c}d)"
+                    elif dias_c <= 30:
+                        card_cls = "vp-card-atencao"
+                        dias_badge = f"ATENÇÃO ({dias_c}d)"
+                    else:
+                        card_cls = ""
+                        dias_badge = f"EM DIA ({dias_c}d)"
 
-                custo_txt = f" • Custo: R$ {float(row_c['Custo Unit. (R$)']):,.2f}" if PODE_VER_CUSTOS else ""
-                promo_html = ""
-                if row_c["Ação / Etiqueta"] and not str(row_c["Ação / Etiqueta"]).startswith("—"):
-                    promo_html = f'<div class="vp-promo-box">{row_c["Ação / Etiqueta"]}</div>'
+                    custo_txt = f" • Custo: R$ {float(row_c['Custo Unit. (R$)']):,.2f}" if PODE_VER_CUSTOS else ""
+                    promo_html = ""
+                    if dias_c < 0:
+                        promo_html = '<div class="vp-promo-box vp-promo-vencido">⛔ Retirar imediatamente da área de venda</div>'
+                    elif int(row_c["Desconto_Pct"]) > 0 and float(row_c["Preco_Por"]) > 0 and float(row_c["Preco_De"]) > 0:
+                        tag_av_card = " (Avaria)" if row_c["Avariado"] else ""
+                        promo_html = (
+                            f'<div class="vp-promo-box">'
+                            f'<span>🏷️ Sugestão: {int(row_c["Desconto_Pct"])}% OFF{tag_av_card}</span>'
+                            f'<span><span class="vp-price-strike">R$ {float(row_c["Preco_De"]):,.2f}</span>'
+                            f'<span class="vp-price-now">R$ {float(row_c["Preco_Por"]):,.2f}</span></span>'
+                            f'</div>'
+                        )
+                    elif row_c["Ação / Etiqueta"] and not str(row_c["Ação / Etiqueta"]).startswith("—"):
+                        promo_html = f'<div class="vp-promo-box"><span>{row_c["Ação / Etiqueta"]}</span></div>'
 
-                st.markdown(f"""
-                <div class="vp-mobile-card {card_cls}">
-                    <div class="vp-card-top">
-                        <span class="vp-status-badge">{row_c['Status']}</span>
-                        <span class="vp-prod-meta">Qtd: <b>{row_c['Qtd']}</b> • Val: <b>{row_c['Validade']}</b> ({dias_c}d)</span>
-                    </div>
-                    <div class="vp-prod-title">{row_c['Produto']}</div>
-                    <div class="vp-prod-meta">Lote: <b>{row_c['Lote']}</b>{custo_txt}</div>
-                    {promo_html}
-                </div>
-                """, unsafe_allow_html=True)
+                    with grid_cols[j]:
+                        st.markdown(f"""
+                        <div class="vp-mobile-card {card_cls}">
+                            <div class="vp-card-top">
+                                <span class="vp-status-badge">{row_c['Status']} • {dias_badge}</span>
+                                <span class="vp-qtd-pill">{row_c['Qtd']} un.</span>
+                            </div>
+                            <div class="vp-prod-title">{row_c['Produto']}</div>
+                            <div class="vp-prod-meta">📅 Val: <b>{row_c['Validade']}</b> • Lote: <b>{row_c['Lote']}</b>{custo_txt}</div>
+                            {promo_html}
+                        </div>
+                        """, unsafe_allow_html=True)
+
+                        a_col1, a_col2 = st.columns([3, 1])
+                        if a_col1.button("📤 Dar Baixa", key=f"card_baixa_{row_c['ID']}", use_container_width=True):
+                            dar_baixa_produto(row_c, 1, "Vendido em Promoção (Prejuízo Evitado)" if int(row_c["Desconto_Pct"]) > 0 else "Perda / Vencido / Descarte", "Baixa rápida pelo cartão (1 un.)")
+                            st.toast(f"1 un. de {row_c['Produto']} baixada!", icon="✅")
+                            st.rerun()
+                        if a_col2.button("🔍", key=f"card_cons_{row_c['ID']}", use_container_width=True, help="Consultar na gôndola"):
+                            st.session_state["consulta_gondola_input"] = row_c["EAN"] or str(row_c["ID"])
+                            st.session_state["forcar_abrir_gondola"] = True
+                            st.rerun()
     else:
         if PODE_VER_CUSTOS:
             colunas_visiveis = [
@@ -2767,7 +3083,7 @@ if dados_processados:
 
     itens_promocao = df[df["Desconto_Pct"] > 0]
     if not itens_promocao.empty:
-        with st.expander("🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3)", expanded=False):
+        with st.expander("🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3)", expanded=st.session_state.pop("forcar_abrir_etiquetas", False)):
             st.caption("Edite os valores diretamente na tabela abaixo (**Preço DE**, **Preço POR**, **% OFF** ou **Cópias**) antes de baixar o PDF A4.")
 
             recalcular_auto_pct = st.checkbox(
@@ -2965,7 +3281,6 @@ if nomes_abas:
                             st.error("O nome do produto não pode ficar em branco.")
 
     if PODE_VER_CUSTOS:
-        # --- ABA: RELATÓRIO MENSAL DE PERDAS VS. PREJUÍZO EVITADO ---
         with abas_rodape[idx_aba]:
             idx_aba += 1
             st.subheader("📊 Fechamento Mensal — Perdas vs. Prejuízo Evitado")
@@ -3098,7 +3413,6 @@ if nomes_abas:
             else:
                 st.info("Ainda não há movimentações registradas para gerar o relatório mensal.")
 
-        # --- ABA: HISTÓRICO & AUDITORIA (EXCLUSÃO APENAS ADMIN) ---
         with abas_rodape[idx_aba]:
             idx_aba += 1
             if logs_auditoria:
@@ -3298,11 +3612,3 @@ if nomes_abas:
                     st.info("Nenhum funcionário cadastrado além do acesso principal da loja.")
             except Exception as err_eq:
                 st.error(f"Erro ao carregar equipe: {err_eq}")
-'''
-
-with open("app.py", "w", encoding="utf-8") as f:
-    f.write(codigo_atualizado)
-
-import py_compile
-py_compile.compile("app.py", doraise=True)
-print("app.py compilado sem erros de sintaxe!")
