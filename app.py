@@ -1961,6 +1961,102 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
         detalhes=f"Setor: {setor_limpo} | EAN: {ean_limpo or '-'} | Venda: {venda_val:.2f} | Nova validade: {validade.strftime('%d/%m/%Y')}",
     )
 
+def ler_vendas_pdv(arquivo):
+    if arquivo.name.lower().endswith(".csv"):
+        try:
+            df_v = pd.read_csv(arquivo, sep=None, engine="python")
+        except Exception:
+            arquivo.seek(0)
+            df_v = pd.read_csv(arquivo, sep=";")
+    else:
+        df_v = pd.read_excel(arquivo)
+
+    cols_map = {str(c).strip().lower(): c for c in df_v.columns}
+
+    def achar_col(possiveis):
+        for p in possiveis:
+            for k, orig in cols_map.items():
+                if p in k:
+                    return orig
+        return None
+
+    col_ean = achar_col(["ean", "gtin", "barra", "codigo", "código", "cod"])
+    col_nome = achar_col(["produto", "nome", "descri"])
+    col_qtd = achar_col(["qtd", "quant", "vendid", "saida", "saída"])
+
+    if not col_qtd or (not col_ean and not col_nome):
+        return pd.DataFrame()
+
+    linhas = []
+    for _, row in df_v.iterrows():
+        ean_v = str(row[col_ean]).strip() if col_ean and pd.notna(row[col_ean]) else ""
+        if ean_v.endswith(".0"):
+            ean_v = ean_v[:-2]
+        if ean_v.upper() in ("SEM GTIN", "NONE", "NAN"):
+            ean_v = ""
+
+        nome_v = str(row[col_nome]).strip() if col_nome and pd.notna(row[col_nome]) else ""
+        try:
+            qtd_v = int(round(float(str(row[col_qtd]).replace(",", ".").strip())))
+        except Exception:
+            qtd_v = 0
+
+        if qtd_v > 0 and (ean_v or nome_v):
+            linhas.append({
+                "EAN": ean_v,
+                "Produto": nome_v,
+                "Qtd_Vendida": qtd_v,
+            })
+
+    return pd.DataFrame(linhas)
+
+
+def abater_vendas_pdv_pvps(lista_vendas, dados_estoque):
+    estoque_ord = sorted(dados_estoque, key=lambda x: x["Dias Restantes"])
+    total_abatido = 0
+    itens_processados = 0
+    nao_encontrados = []
+
+    for venda in lista_vendas:
+        ean_v = str(venda.get("EAN") or "").strip()
+        nome_v = str(venda.get("Produto") or "").strip().lower()
+        restante = int(venda.get("Qtd_Vendida") or 0)
+        if restante <= 0:
+            continue
+
+        achou = False
+        for lote in estoque_ord:
+            if restante <= 0 or int(lote["Qtd"]) <= 0:
+                continue
+
+            bate_ean = ean_v and str(lote.get("EAN") or "").strip() == ean_v
+            bate_nome = (not ean_v) and nome_v and nome_v in str(lote.get("Produto") or "").lower()
+
+            if bate_ean or bate_nome:
+                achou = True
+                baixa_agora = min(restante, int(lote["Qtd"]))
+                motivo_pdv = (
+                    "Vendido em Promoção (Prejuízo Evitado)"
+                    if (lote["Dias Restantes"] <= 30 or lote["Avariado"])
+                    else "Vendido (Preço Normal)"
+                )
+                dar_baixa_produto(
+                    lote,
+                    baixa_agora,
+                    motivo_pdv,
+                    f"Abatimento automático PDV (PVPS)",
+                )
+                lote["Qtd"] = int(lote["Qtd"]) - baixa_agora
+                restante -= baixa_agora
+                total_abatido += baixa_agora
+
+        if achou:
+            itens_processados += 1
+        else:
+            nao_encontrados.append(venda.get("Produto") or ean_v)
+
+    return itens_processados, total_abatido, nao_encontrados
+
 def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
     prod_id = int(dados_item["ID"])
     qtd_atual = int(dados_item["Qtd"])
@@ -2726,6 +2822,39 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
+                st.divider()
+                with st.expander("🧾 Abater Vendas do PDV (CSV / Excel) — Baixa Automática PVPS"):
+                    st.caption(
+                        "Suba o relatório simples de vendas do caixa com colunas **EAN** (ou **Produto**) e **Qtd**. "
+                        "O sistema desconta primeiro dos lotes com vencimento mais próximo."
+                    )
+                    arq_pdv = st.file_uploader(
+                        "Planilha de vendas do PDV:",
+                        type=["csv", "xlsx"],
+                        key="uploader_vendas_pdv",
+                    )
+                    if arq_pdv is not None:
+                        df_pdv = ler_vendas_pdv(arq_pdv)
+                        if df_pdv.empty:
+                            st.warning("Não encontrei colunas de EAN/Produto e Quantidade nesta planilha.")
+                        else:
+                            st.dataframe(df_pdv, use_container_width=True, hide_index=True)
+                            if st.button(
+                                    f"⚡ Abater {int(df_pdv['Qtd_Vendida'].sum())} un. no Estoque (PVPS)",
+                                    type="primary",
+                                    use_container_width=True,
+                                    key="btn_exec_abate_pdv",
+                            ):
+                                itens_ok, qtd_ok, faltaram = abater_vendas_pdv_pvps(
+                                    df_pdv.to_dict(orient="records"),
+                                    dados_processados,
+                                )
+                                st.success(f"✅ {qtd_ok} unidade(s) abatida(s) em {itens_ok} produto(s)!")
+                                if faltaram:
+                                    st.info(
+                                        "Não encontrados no estoque ativo: " + ", ".join(str(x) for x in faltaram[:8]))
+                                st.rerun()
+
 # --- 10. TABELA PRINCIPAL, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
@@ -3033,6 +3162,51 @@ if nomes_abas:
                                         registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_r)
                                         st.toast(f"{item_r['Produto']} conferido por {usuario['nome']}!", icon="✅")
                                         st.rerun()
+
+                                        # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
+                                        st.caption("Ajuste rápido (se já vendeu no caixa):")
+                                        aj1, aj2 = st.columns([1.4, 1.4])
+                                        if aj1.button(
+                                                "🧹 Zerar Lote",
+                                                key=f"btn_zerar_pvps_{id_r}",
+                                                use_container_width=True,
+                                        ):
+                                            dar_baixa_produto(
+                                                item_r,
+                                                int(item_r["Qtd"]),
+                                                "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
+                                                item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
+                                                "Lote zerado diretamente na Ronda PVPS",
+                                            )
+                                            st.toast(f"Lote de {item_r['Produto']} zerado!", icon="🧹")
+                                            st.rerun()
+
+                                        nova_qtd_r = aj2.number_input(
+                                            "Qtd real",
+                                            min_value=0,
+                                            max_value=int(item_r["Qtd"]),
+                                            value=int(item_r["Qtd"]),
+                                            step=1,
+                                            key=f"num_aj_pvps_{id_r}",
+                                            label_visibility="collapsed",
+                                        )
+                                        if st.button(
+                                                "📉 Atualizar Qtd",
+                                                key=f"btn_aj_pvps_{id_r}",
+                                                use_container_width=True,
+                                                disabled=(int(nova_qtd_r) == int(item_r["Qtd"])),
+                                        ):
+                                            qtd_vendida = int(item_r["Qtd"]) - int(nova_qtd_r)
+                                            if qtd_vendida > 0:
+                                                dar_baixa_produto(
+                                                    item_r,
+                                                    qtd_vendida,
+                                                    "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
+                                                    item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
+                                                    f"Ajuste rápido na Ronda PVPS (restou {int(nova_qtd_r)} un.)",
+                                                )
+                                                st.toast(f"Abatido {qtd_vendida} un. de {item_r['Produto']}!", icon="📉")
+                                                st.rerun()
 
                 if PODE_VER_CUSTOS and conferencias_hoje_map:
                     with st.expander("👑 Resumo de Auditoria da Equipe Hoje"):
