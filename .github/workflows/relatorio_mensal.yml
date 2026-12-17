@@ -1,0 +1,41 @@
+name: Relatório Mensal de ROI (Telegram)
+
+on:
+  schedule:
+    # Todo dia 1º de cada mês às 11:00 UTC (08:00 no horário de Brasília)
+    - cron: "0 11 1 * *"
+  workflow_dispatch:
+    inputs:
+      mes_referencia:
+        description: "Mês para testar (ex: 2026-12). Deixe vazio para o mês anterior."
+        required: false
+        default: ""
+      loja_id_teste:
+        description: "ID de uma loja específica para teste (opcional)."
+        required: false
+        default: ""
+
+jobs:
+  enviar-relatorio-mensal:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Instalar dependências leves
+        run: pip install supabase requests fpdf2
+
+      - name: Gerar PDF e enviar relatórios no Telegram
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          MES_REFERENCIA: ${{ github.event.inputs.mes_referencia }}
+          LOJA_ID_TESTE: ${{ github.event.inputs.loja_id_teste }}
+        run: python relatorio_mensal_bot.py
