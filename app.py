@@ -2822,38 +2822,38 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-                st.divider()
-                with st.expander("🧾 Abater Vendas do PDV (CSV / Excel) — Baixa Automática PVPS"):
-                    st.caption(
-                        "Suba o relatório simples de vendas do caixa com colunas **EAN** (ou **Produto**) e **Qtd**. "
-                        "O sistema desconta primeiro dos lotes com vencimento mais próximo."
-                    )
-                    arq_pdv = st.file_uploader(
-                        "Planilha de vendas do PDV:",
-                        type=["csv", "xlsx"],
-                        key="uploader_vendas_pdv",
-                    )
-                    if arq_pdv is not None:
-                        df_pdv = ler_vendas_pdv(arq_pdv)
-                        if df_pdv.empty:
-                            st.warning("Não encontrei colunas de EAN/Produto e Quantidade nesta planilha.")
-                        else:
-                            st.dataframe(df_pdv, use_container_width=True, hide_index=True)
-                            if st.button(
-                                    f"⚡ Abater {int(df_pdv['Qtd_Vendida'].sum())} un. no Estoque (PVPS)",
-                                    type="primary",
-                                    use_container_width=True,
-                                    key="btn_exec_abate_pdv",
-                            ):
-                                itens_ok, qtd_ok, faltaram = abater_vendas_pdv_pvps(
-                                    df_pdv.to_dict(orient="records"),
-                                    dados_processados,
-                                )
-                                st.success(f"✅ {qtd_ok} unidade(s) abatida(s) em {itens_ok} produto(s)!")
-                                if faltaram:
-                                    st.info(
-                                        "Não encontrados no estoque ativo: " + ", ".join(str(x) for x in faltaram[:8]))
-                                st.rerun()
+            st.divider()
+            with st.expander("🧾 Abater Vendas do PDV (CSV / Excel) — Baixa Automática PVPS"):
+                st.caption(
+                    "Suba o relatório simples de vendas do caixa com colunas **EAN** (ou **Produto**) e **Qtd**. "
+                    "O sistema desconta primeiro dos lotes com vencimento mais próximo."
+                )
+                arq_pdv = st.file_uploader(
+                    "Planilha de vendas do PDV:",
+                    type=["csv", "xlsx"],
+                    key="uploader_vendas_pdv",
+                )
+                if arq_pdv is not None:
+                    df_pdv = ler_vendas_pdv(arq_pdv)
+                    if df_pdv.empty:
+                        st.warning("Não encontrei colunas de EAN/Produto e Quantidade nesta planilha.")
+                    else:
+                        st.dataframe(df_pdv, use_container_width=True, hide_index=True)
+                        if st.button(
+                                f"⚡ Abater {int(df_pdv['Qtd_Vendida'].sum())} un. no Estoque (PVPS)",
+                                type="primary",
+                                use_container_width=True,
+                                key="btn_exec_abate_pdv",
+                        ):
+                            itens_ok, qtd_ok, faltaram = abater_vendas_pdv_pvps(
+                                df_pdv.to_dict(orient="records"),
+                                dados_processados,
+                            )
+                            st.success(f"✅ {qtd_ok} unidade(s) abatida(s) em {itens_ok} produto(s)!")
+                            if faltaram:
+                                st.info(
+                                    "Não encontrados no estoque ativo: " + ", ".join(str(x) for x in faltaram[:8]))
+                            st.rerun()
 
 # --- 10. TABELA PRINCIPAL, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
 if dados_processados:
