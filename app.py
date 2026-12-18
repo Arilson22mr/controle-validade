@@ -2603,8 +2603,9 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
 
     # Busca automática no df atual pelo EAN
     produto_encontrado = None
-    if ean_serie and not df.empty and "EAN" in df.columns:
-        df_match = df[df["EAN"].astype(str).str.strip() == ean_serie]
+    df_ref = df if "df" in globals() else pd.DataFrame()
+    if ean_serie and not df_ref.empty and "EAN" in df_ref.columns:
+        df_match = df_ref[df_ref["EAN"].astype(str).str.strip() == ean_serie]
         if not df_match.empty:
             produto_encontrado = df_match.iloc[-1]
 
@@ -2627,8 +2628,9 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         key="input_nome_serie",
         placeholder="Nome do produto",
     )
-    setores_disp = sorted(list(df["Setor"].dropna().unique())) if (not df.empty and "Setor" in df.columns) else ["Mercearia", "Pet Shop", "Automotivo"]
-    if setor_padrao not in setores_disp:
+    df_ref = df if "df" in globals() else pd.DataFrame()
+    setores_disp = sorted(list(df_ref["Setor"].dropna().unique())) if (
+                not df_ref.empty and "Setor" in df_ref.columns) else ["Mercearia", "Pet Shop", "Automotivo"]    if setor_padrao not in setores_disp:
         setores_disp.append(setor_padrao)
     setor_serie = c_s2.selectbox(
         "Setor:",
