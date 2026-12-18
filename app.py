@@ -2579,6 +2579,140 @@ expandir_cadastro = (
     or bool(st.session_state["av_ean"])
 )
 
+# --- MODO ULTRARRÁPIDO: BIPAR EM SÉRIE (AUDITORIA DE CORREDOR / PALETE) ---
+with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"):
+    st.caption(
+        "Ideal para auditar corredor inteiro ou receber palete: "
+        "bipe o código → ajuste Qtd e Validade nos botões grandes → salve e já vai pro próximo."
+    )
+
+    st.session_state.setdefault("serie_ean", "")
+    st.session_state.setdefault("serie_qtd", 1)
+    st.session_state.setdefault("serie_validade", date.today() + timedelta(days=30))
+    st.session_state.setdefault("serie_contador", 0)
+
+    if st.session_state["serie_contador"] > 0:
+        st.success(f"🚀 {st.session_state['serie_contador']} lote(s) bipado(s) nesta sessão!")
+
+    ean_serie = st.text_input(
+        "1. Bipe ou digite o EAN:",
+        value=st.session_state["serie_ean"],
+        key="input_ean_serie",
+        placeholder="Aponte o leitor Bluetooth ou digite o código...",
+    ).strip()
+
+    # Busca automática no df atual pelo EAN
+    produto_encontrado = None
+    if ean_serie and not df.empty and "EAN" in df.columns:
+        df_match = df[df["EAN"].astype(str).str.strip() == ean_serie]
+        if not df_match.empty:
+            produto_encontrado = df_match.iloc[-1]
+
+    if produto_encontrado is not None:
+        nome_padrao = str(produto_encontrado.get("Produto", ""))
+        setor_padrao = str(produto_encontrado.get("Setor", "Mercearia"))
+        custo_padrao = float(produto_encontrado.get("Custo Unit.", 0.0) or 0.0)
+        st.info(f"📦 Encontrado: **{nome_padrao}** | Setor: **{setor_padrao}**")
+    else:
+        nome_padrao = ""
+        setor_padrao = "Mercearia"
+        custo_padrao = 0.0
+        if ean_serie:
+            st.warning("EAN novo (não encontrado no estoque). Preencha o nome uma vez abaixo.")
+
+    c_s1, c_s2 = st.columns([2, 1])
+    nome_serie = c_s1.text_input(
+        "Produto:",
+        value=nome_padrao,
+        key="input_nome_serie",
+        placeholder="Nome do produto",
+    )
+    setores_disp = sorted(list(df["Setor"].dropna().unique())) if (not df.empty and "Setor" in df.columns) else ["Mercearia", "Pet Shop", "Automotivo"]
+    if setor_padrao not in setores_disp:
+        setores_disp.append(setor_padrao)
+    setor_serie = c_s2.selectbox(
+        "Setor:",
+        options=setores_disp,
+        index=setores_disp.index(setor_padrao),
+        key="select_setor_serie",
+    )
+
+    st.markdown("**2. Quantidade rápida:**")
+    bq1, bq2, bq3, bq4, bq5 = st.columns(5)
+    if bq1.button("+1", key="serie_q1", use_container_width=True):
+        st.session_state["serie_qtd"] += 1
+    if bq2.button("+5", key="serie_q5", use_container_width=True):
+        st.session_state["serie_qtd"] += 5
+    if bq3.button("+10", key="serie_q10", use_container_width=True):
+        st.session_state["serie_qtd"] += 10
+    if bq4.button("-1", key="serie_qm1", use_container_width=True) and st.session_state["serie_qtd"] > 1:
+        st.session_state["serie_qtd"] -= 1
+    if bq5.button("Reset", key="serie_qr", use_container_width=True):
+        st.session_state["serie_qtd"] = 1
+
+    qtd_serie = st.number_input(
+        "Qtd selecionada:",
+        min_value=1,
+        value=int(st.session_state["serie_qtd"]),
+        step=1,
+        key="num_qtd_serie",
+    )
+    st.session_state["serie_qtd"] = int(qtd_serie)
+
+    st.markdown("**3. Validade rápida (atalhos):**")
+    bv1, bv2, bv3, bv4, bv5 = st.columns(5)
+    if bv1.button("+7d", key="serie_d7", use_container_width=True):
+        st.session_state["serie_validade"] = date.today() + timedelta(days=7)
+    if bv2.button("+15d", key="serie_d15", use_container_width=True):
+        st.session_state["serie_validade"] = date.today() + timedelta(days=15)
+    if bv3.button("+30d", key="serie_d30", use_container_width=True):
+        st.session_state["serie_validade"] = date.today() + timedelta(days=30)
+    if bv4.button("+60d", key="serie_d60", use_container_width=True):
+        st.session_state["serie_validade"] = date.today() + timedelta(days=60)
+    if bv5.button("+90d", key="serie_d90", use_container_width=True):
+        st.session_state["serie_validade"] = date.today() + timedelta(days=90)
+
+    val_serie = st.date_input(
+        "Data de validade:",
+        value=st.session_state["serie_validade"],
+        format="DD/MM/YYYY",
+        key="date_val_serie",
+    )
+    st.session_state["serie_validade"] = val_serie
+
+    c_l1, c_l2 = st.columns(2)
+    lote_serie = c_l1.text_input("Lote (opcional):", value="-", key="input_lote_serie")
+    custo_serie = c_l2.number_input(
+        "Custo Unit. (R$):",
+        min_value=0.0,
+        value=float(custo_padrao),
+        step=0.10,
+        key="num_custo_serie",
+    )
+
+    if st.button("💾 Salvar e Bipar Próximo", type="primary", use_container_width=True, key="btn_salvar_serie"):
+        if not nome_serie.strip():
+            st.error("Informe o nome do produto antes de salvar.")
+        else:
+            # --- TROQUE PELA SUA FUNÇÃO DE SALVAR NO SUPABASE SE TIVER NOME DIFERENTE ---
+            supabase.table("produtos").insert({
+                "loja_id": LOJA_ID,
+                "ean": ean_serie or None,
+                "produto": nome_serie.strip().upper(),
+                "setor": setor_serie,
+                "lote": lote_serie.strip() or "-",
+                "qtd": int(qtd_serie),
+                "custo_unit": float(custo_serie),
+                "validade": val_serie.isoformat(),
+                "avariado": False,
+            }).execute()
+
+            st.session_state["serie_contador"] += 1
+            st.session_state["serie_ean"] = ""
+            st.session_state["serie_qtd"] = 1
+            st.toast(f"✅ {nome_serie.strip().upper()} ({int(qtd_serie)} un.) salvo! Pode bipar o próximo.", icon="⚡")
+            st.rerun()
+
 with st.expander(titulo_expander, expanded=expandir_cadastro):
     if PODE_IMPORTAR_LOTE:
         aba_unit, aba_avaria_perda, aba_lote = st.tabs([
@@ -2779,6 +2913,8 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 type=["xml", "csv", "xlsx"],
                 key="uploader_nfe"
             )
+
+        
 
             if arquivo_import is not None:
                 try:
