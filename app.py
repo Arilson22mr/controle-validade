@@ -3158,8 +3158,52 @@ if nomes_abas:
                                         key=f"obs_pvps_{id_r}",
                                         label_visibility="collapsed",
                                     )
-                                    if st.button("✅ Marcar Conferido na Gôndola", key=f"btn_conf_pvps_{id_r}", type="primary", use_container_width=True):
-                                        registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_r)
+                                    # --- PROVA REAL NA RONDA PVPS (ANTI-ATALHO) ---
+                                    ean_lote_r = str(item_r.get("EAN") or "").strip()
+                                    if ean_lote_r.upper() in ("", "NONE", "NAN", "SEM GTIN"):
+                                        ean_lote_r = ""
+
+                                    precisa_foto_r = bool(item_r["Avariado"]) or int(item_r["Dias Restantes"]) <= 7
+                                    ean_ok_r = True
+                                    foto_ok_r = True
+                                    obs_prova_r = obs_r.strip() if obs_r else ""
+
+                                    if ean_lote_r and not PODE_VER_CUSTOS:
+                                        st.caption(
+                                            "🔒 Prova real: bipe ou digite os últimos 4 dígitos (ou o EAN completo) do produto na gôndola:")
+                                        ean_digitado_r = st.text_input(
+                                            "Confirmar EAN:",
+                                            key=f"prova_ean_pvps_{id_r}",
+                                            placeholder="Bipe o código ou digite os 4 últimos dígitos",
+                                            label_visibility="collapsed",
+                                        ).strip()
+                                        ean_ok_r = (
+                                                ean_digitado_r == ean_lote_r
+                                                or (len(ean_digitado_r) >= 4 and ean_lote_r.endswith(ean_digitado_r))
+                                        )
+                                        if ean_digitado_r and not ean_ok_r:
+                                            st.error("EAN não confere com este lote.")
+
+                                    if precisa_foto_r and not PODE_VER_CUSTOS:
+                                        foto_pvps_r = st.camera_input(
+                                            "📸 Foto da placa / avaria na gôndola (obrigatória para críticos):",
+                                            key=f"prova_foto_pvps_{id_r}",
+                                        )
+                                        foto_ok_r = foto_pvps_r is not None
+                                        if foto_ok_r:
+                                            obs_prova_r = (obs_prova_r + " | [Foto da gôndola anexada]").strip(" |")
+
+                                    pode_confirmar_r = ean_ok_r and foto_ok_r
+                                    if st.button(
+                                            "✅ Marcar Conferido na Gôndola",
+                                            key=f"btn_conf_pvps_{id_r}",
+                                            type="primary",
+                                            use_container_width=True,
+                                            disabled=not pode_confirmar_r,
+                                    ):
+                                        if ean_lote_r and not PODE_VER_CUSTOS:
+                                            obs_prova_r = (obs_prova_r + " | [EAN confirmado na gôndola]").strip(" |")
+                                        registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_prova_r)
                                         st.toast(f"{item_r['Produto']} conferido por {usuario['nome']}!", icon="✅")
                                         st.rerun()
 
