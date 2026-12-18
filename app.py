@@ -3163,50 +3163,50 @@ if nomes_abas:
                                         st.toast(f"{item_r['Produto']} conferido por {usuario['nome']}!", icon="✅")
                                         st.rerun()
 
-                                        # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
-                                        st.caption("Ajuste rápido (se já vendeu no caixa):")
-                                        aj1, aj2 = st.columns([1.4, 1.4])
-                                        if aj1.button(
-                                                "🧹 Zerar Lote",
-                                                key=f"btn_zerar_pvps_{id_r}",
-                                                use_container_width=True,
-                                        ):
-                                            dar_baixa_produto(
-                                                item_r,
-                                                int(item_r["Qtd"]),
-                                                "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
-                                                item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
-                                                "Lote zerado diretamente na Ronda PVPS",
-                                            )
-                                            st.toast(f"Lote de {item_r['Produto']} zerado!", icon="🧹")
-                                            st.rerun()
+                        # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
+                        st.caption("Ajuste rápido (se já vendeu no caixa):")
+                        aj1, aj2 = st.columns([1.4, 1.4])
+                        if aj1.button(
+                                "🧹 Zerar Lote",
+                                key=f"btn_zerar_pvps_{id_r}",
+                                use_container_width=True,
+                        ):
+                            dar_baixa_produto(
+                                item_r,
+                                int(item_r["Qtd"]),
+                                "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
+                                item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
+                                "Lote zerado diretamente na Ronda PVPS",
+                            )
+                            st.toast(f"Lote de {item_r['Produto']} zerado!", icon="🧹")
+                            st.rerun()
 
-                                        nova_qtd_r = aj2.number_input(
-                                            "Qtd real",
-                                            min_value=0,
-                                            max_value=int(item_r["Qtd"]),
-                                            value=int(item_r["Qtd"]),
-                                            step=1,
-                                            key=f"num_aj_pvps_{id_r}",
-                                            label_visibility="collapsed",
-                                        )
-                                        if st.button(
-                                                "📉 Atualizar Qtd",
-                                                key=f"btn_aj_pvps_{id_r}",
-                                                use_container_width=True,
-                                                disabled=(int(nova_qtd_r) == int(item_r["Qtd"])),
-                                        ):
-                                            qtd_vendida = int(item_r["Qtd"]) - int(nova_qtd_r)
-                                            if qtd_vendida > 0:
-                                                dar_baixa_produto(
-                                                    item_r,
-                                                    qtd_vendida,
-                                                    "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
-                                                    item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
-                                                    f"Ajuste rápido na Ronda PVPS (restou {int(nova_qtd_r)} un.)",
-                                                )
-                                                st.toast(f"Abatido {qtd_vendida} un. de {item_r['Produto']}!", icon="📉")
-                                                st.rerun()
+                        nova_qtd_r = aj2.number_input(
+                            "Qtd real",
+                            min_value=0,
+                            max_value=int(item_r["Qtd"]),
+                            value=int(item_r["Qtd"]),
+                            step=1,
+                            key=f"num_aj_pvps_{id_r}",
+                            label_visibility="collapsed",
+                        )
+                        if st.button(
+                                "📉 Atualizar Qtd",
+                                key=f"btn_aj_pvps_{id_r}",
+                                use_container_width=True,
+                                disabled=(int(nova_qtd_r) == int(item_r["Qtd"])),
+                        ):
+                            qtd_vendida = int(item_r["Qtd"]) - int(nova_qtd_r)
+                            if qtd_vendida > 0:
+                                dar_baixa_produto(
+                                    item_r,
+                                    qtd_vendida,
+                                    "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
+                                    item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
+                                    f"Ajuste rápido na Ronda PVPS (restou {int(nova_qtd_r)} un.)",
+                                )
+                                st.toast(f"Abatido {qtd_vendida} un. de {item_r['Produto']}!", icon="📉")
+                                st.rerun()
 
                 if PODE_VER_CUSTOS and conferencias_hoje_map:
                     with st.expander("👑 Resumo de Auditoria da Equipe Hoje"):
