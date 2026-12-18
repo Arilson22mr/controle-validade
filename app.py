@@ -3168,7 +3168,7 @@ if nomes_abas:
                                     foto_ok_r = True
                                     obs_prova_r = obs_r.strip() if obs_r else ""
 
-                                    if ean_lote_r and not PODE_VER_CUSTOS:
+                                    if ean_lote_r:
                                         st.caption(
                                             "🔒 Prova real: bipe ou digite os últimos 4 dígitos (ou o EAN completo) do produto na gôndola:")
                                         ean_digitado_r = st.text_input(
@@ -3184,7 +3184,7 @@ if nomes_abas:
                                         if ean_digitado_r and not ean_ok_r:
                                             st.error("EAN não confere com este lote.")
 
-                                    if precisa_foto_r and not PODE_VER_CUSTOS:
+                                    if precisa_foto_r:
                                         foto_pvps_r = st.camera_input(
                                             "📸 Foto da placa / avaria na gôndola (obrigatória para críticos):",
                                             key=f"prova_foto_pvps_{id_r}",
@@ -3201,56 +3201,56 @@ if nomes_abas:
                                             use_container_width=True,
                                             disabled=not pode_confirmar_r,
                                     ):
-                                        if ean_lote_r and not PODE_VER_CUSTOS:
+                                        if ean_lote_r:
                                             obs_prova_r = (obs_prova_r + " | [EAN confirmado na gôndola]").strip(" |")
                                         registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_prova_r)
                                         st.toast(f"{item_r['Produto']} conferido por {usuario['nome']}!", icon="✅")
                                         st.rerun()
 
-                        # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
-                        st.caption("Ajuste rápido (se já vendeu no caixa):")
-                        aj1, aj2 = st.columns([1.4, 1.4])
-                        if aj1.button(
-                                "🧹 Zerar Lote",
-                                key=f"btn_zerar_pvps_{id_r}",
-                                use_container_width=True,
-                        ):
-                            dar_baixa_produto(
-                                item_r,
-                                int(item_r["Qtd"]),
-                                "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
-                                item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
-                                "Lote zerado diretamente na Ronda PVPS",
-                            )
-                            st.toast(f"Lote de {item_r['Produto']} zerado!", icon="🧹")
-                            st.rerun()
-
-                        nova_qtd_r = aj2.number_input(
-                            "Qtd real",
-                            min_value=0,
-                            max_value=int(item_r["Qtd"]),
-                            value=int(item_r["Qtd"]),
-                            step=1,
-                            key=f"num_aj_pvps_{id_r}",
-                            label_visibility="collapsed",
-                        )
-                        if st.button(
-                                "📉 Atualizar Qtd",
-                                key=f"btn_aj_pvps_{id_r}",
-                                use_container_width=True,
-                                disabled=(int(nova_qtd_r) == int(item_r["Qtd"])),
-                        ):
-                            qtd_vendida = int(item_r["Qtd"]) - int(nova_qtd_r)
-                            if qtd_vendida > 0:
+                            # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
+                            st.caption("Ajuste rápido (se já vendeu no caixa):")
+                            aj1, aj2 = st.columns([1.4, 1.4])
+                            if aj1.button(
+                                    "🧹 Zerar Lote",
+                                    key=f"btn_zerar_pvps_{id_r}",
+                                    use_container_width=True,
+                            ):
                                 dar_baixa_produto(
                                     item_r,
-                                    qtd_vendida,
+                                    int(item_r["Qtd"]),
                                     "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
                                     item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
-                                    f"Ajuste rápido na Ronda PVPS (restou {int(nova_qtd_r)} un.)",
+                                    "Lote zerado diretamente na Ronda PVPS",
                                 )
-                                st.toast(f"Abatido {qtd_vendida} un. de {item_r['Produto']}!", icon="📉")
+                                st.toast(f"Lote de {item_r['Produto']} zerado!", icon="🧹")
                                 st.rerun()
+
+                            nova_qtd_r = aj2.number_input(
+                                "Qtd real",
+                                min_value=0,
+                                max_value=int(item_r["Qtd"]),
+                                value=int(item_r["Qtd"]),
+                                step=1,
+                                key=f"num_aj_pvps_{id_r}",
+                                label_visibility="collapsed",
+                            )
+                            if st.button(
+                                    "📉 Atualizar Qtd",
+                                    key=f"btn_aj_pvps_{id_r}",
+                                    use_container_width=True,
+                                    disabled=(int(nova_qtd_r) == int(item_r["Qtd"])),
+                            ):
+                                qtd_vendida = int(item_r["Qtd"]) - int(nova_qtd_r)
+                                if qtd_vendida > 0:
+                                    dar_baixa_produto(
+                                        item_r,
+                                        qtd_vendida,
+                                        "Vendido (Preço Normal)" if item_r["Dias Restantes"] > 30 and not
+                                        item_r["Avariado"] else "Vendido em Promoção (Prejuízo Evitado)",
+                                        f"Ajuste rápido na Ronda PVPS (restou {int(nova_qtd_r)} un.)",
+                                    )
+                                    st.toast(f"Abatido {qtd_vendida} un. de {item_r['Produto']}!", icon="📉")
+                                    st.rerun()
 
                 if PODE_VER_CUSTOS and conferencias_hoje_map:
                     with st.expander("👑 Resumo de Auditoria da Equipe Hoje"):
