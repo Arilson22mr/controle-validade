@@ -2630,7 +2630,8 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
     )
     df_ref = df if "df" in globals() else pd.DataFrame()
     setores_disp = sorted(list(df_ref["Setor"].dropna().unique())) if (
-                not df_ref.empty and "Setor" in df_ref.columns) else ["Mercearia", "Pet Shop", "Automotivo"]    if setor_padrao not in setores_disp:
+                not df_ref.empty and "Setor" in df_ref.columns) else ["Mercearia", "Pet Shop", "Automotivo"]
+    if setor_padrao not in setores_disp:
         setores_disp.append(setor_padrao)
     setor_serie = c_s2.selectbox(
         "Setor:",
