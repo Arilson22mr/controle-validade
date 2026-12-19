@@ -3,9 +3,20 @@ import streamlit.components.v1 as components
 import pandas as pd
 import requests
 import xml.etree.ElementTree as ET
+import hashlib
+import hmac
 from fpdf import FPDF
 from supabase import create_client
 from datetime import datetime, date, timedelta
+
+def gerar_hash_senha(senha: str) -> str:
+    salt = st.secrets.get("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
+    return hmac.new(salt.encode("utf-8"), senha.encode("utf-8"), hashlib.sha256).hexdigest()
+
+def gerar_token_sessao(modo: str, loja_id: str, usuario_id: str) -> str:
+    salt = st.secrets.get("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
+    msg = f"{modo}|{loja_id}|{usuario_id}".encode("utf-8")
+    return hmac.new(salt.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:24]
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
@@ -29,7 +40,7 @@ def obter_senha_super_admin():
     try:
         return str(st.secrets["SUPER_ADMIN_SENHA"]).strip()
     except Exception:
-        return "adminvp2026"
+        return st.secrets.get("ADMIN_MASTER_PASSWORD", "")
 
 SETORES_PADRAO = [
     "🥬 Hortifrúti (FLV)",
@@ -485,12 +496,20 @@ def verificar_login():
 
     param_modo = st.query_params.get("m", "loja")
     param_cod = st.query_params.get("l", "")
-    param_senha = st.query_params.get("s", "")
-    if (param_cod or param_modo == "super_admin") and param_senha:
-        sessao_obj, _ = autenticar_acesso(param_cod, param_senha, modo=param_modo)
-        if sessao_obj:
-            st.session_state["sessao_vp"] = sessao_obj
+    param_usuario = st.query_params.get("u", "")
+    param_token = st.query_params.get("t", "")
+
+    if param_modo and param_usuario and param_token:
+        token_esperado = gerar_token_sessao(param_modo, param_cod, param_usuario)
+        if hmac.compare_digest(param_token, token_esperado):
+            st.session_state["sessao_vp"] = {
+                "modo": param_modo,
+                "codigo_loja": param_cod,
+                "usuario": param_usuario,
+            }
             return True
+        else:
+            st.query_params.clear()
 
     col_esq, col_centro, col_dir = st.columns([1, 2.2, 1])
     with col_centro:
