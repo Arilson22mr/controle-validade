@@ -528,10 +528,13 @@ def verificar_login():
                 if st.form_submit_button("Entrar na Loja", use_container_width=True, type="primary"):
                     sessao_obj, erro_msg = autenticar_acesso(codigo_digitado, senha_digitada, modo="loja")
                     if sessao_obj:
-                        st.session_state["sessao_vp"] = sessao_obj
+                        usuario_id = str(sessao_obj.get("usuario") or sessao_obj.get("nome") or "admin")
+                        cod_l = str(codigo_digitado).strip()
                         st.query_params["m"] = "loja"
-                        st.query_params["l"] = str(codigo_digitado).strip()
-                        st.query_params["s"] = str(senha_digitada).strip()
+                        st.query_params["l"] = cod_l
+                        st.query_params["u"] = usuario_id
+                        st.query_params["t"] = gerar_token_sessao("loja", cod_l, usuario_id)
+                        st.query_params.pop("s", None)
                         st.rerun()
                     else:
                         st.error(erro_msg)
@@ -544,9 +547,13 @@ def verificar_login():
                     sessao_obj, erro_msg = autenticar_acesso(cod_rede, senha_rede, modo="rede")
                     if sessao_obj:
                         st.session_state["sessao_vp"] = sessao_obj
+                        usuario_id = str(sessao_obj.get("usuario") or sessao_obj.get("nome") or "admin")
+                        cod_r = str(cod_rede).strip()
                         st.query_params["m"] = "rede"
-                        st.query_params["l"] = str(cod_rede).strip()
-                        st.query_params["s"] = str(senha_rede).strip()
+                        st.query_params["l"] = cod_r
+                        st.query_params["u"] = usuario_id
+                        st.query_params["t"] = gerar_token_sessao("rede", cod_r, usuario_id)
+                        st.query_params.pop("s", None)
                         st.rerun()
                     else:
                         st.error(erro_msg)
