@@ -499,25 +499,29 @@ def verificar_login():
     param_usuario = st.query_params.get("u", "")
     param_token = st.query_params.get("t", "")
 
-    if hmac.compare_digest(param_token, token_esperado):
-        if param_modo == "loja" and param_cod:
-            res_loja = (
-                supabase.table("lojas")
-                .select("*")
-                .or_(f"id.eq.{param_cod},codigo_loja.eq.{param_cod}")
-                .limit(1)
-                .execute()
-            )
-            if res_loja.data:
-                st.session_state["sessao_vp"] = {
-                    "tipo": "loja",
-                    "modo": "loja",
-                    "loja": res_loja.data[0],
-                    "codigo_loja": param_cod,
-                    "usuario": param_usuario,
-                }
-                return True
-        st.query_params.clear()
+    if param_modo and param_usuario and param_token:
+        token_esperado = gerar_token_sessao(param_modo, param_cod, param_usuario)
+        if hmac.compare_digest(param_token, token_esperado):
+            if param_modo == "loja" and param_cod:
+                res_loja = (
+                    supabase.table("lojas")
+                    .select("*")
+                    .or_(f"id.eq.{param_cod},codigo_loja.eq.{param_cod}")
+                    .limit(1)
+                    .execute()
+                )
+                if res_loja.data:
+                    st.session_state["sessao_vp"] = {
+                        "tipo": "loja",
+                        "modo": "loja",
+                        "loja": res_loja.data[0],
+                        "codigo_loja": param_cod,
+                        "usuario": param_usuario,
+                    }
+                    return True
+            st.query_params.clear()
+        else:
+            st.query_params.clear()
 
     col_esq, col_centro, col_dir = st.columns([1, 2.2, 1])
     with col_centro:
