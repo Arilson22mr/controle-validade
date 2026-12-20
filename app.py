@@ -503,6 +503,7 @@ def verificar_login():
         token_esperado = gerar_token_sessao(param_modo, param_cod, param_usuario)
         if hmac.compare_digest(param_token, token_esperado):
             st.session_state["sessao_vp"] = {
+                "tipo": param_modo,
                 "modo": param_modo,
                 "codigo_loja": param_cod,
                 "usuario": param_usuario,
@@ -1054,7 +1055,7 @@ def renderizar_painel_super_admin(sessao):
                     else:
                         st.error("Preencha Nome, Código e Senha da Matriz.")
 
-if sessao_atual["tipo"] == "super_admin":
+if sessao_atual.get("tipo", sessao_atual.get("modo")) == "super_admin":
     renderizar_painel_super_admin(sessao_atual)
     st.stop()
 
