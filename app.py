@@ -499,18 +499,25 @@ def verificar_login():
     param_usuario = st.query_params.get("u", "")
     param_token = st.query_params.get("t", "")
 
-    if param_modo and param_usuario and param_token:
-        token_esperado = gerar_token_sessao(param_modo, param_cod, param_usuario)
-        if hmac.compare_digest(param_token, token_esperado):
-            st.session_state["sessao_vp"] = {
-                "tipo": param_modo,
-                "modo": param_modo,
-                "codigo_loja": param_cod,
-                "usuario": param_usuario,
-            }
-            return True
-        else:
-            st.query_params.clear()
+    if hmac.compare_digest(param_token, token_esperado):
+        if param_modo == "loja" and param_cod:
+            res_loja = (
+                supabase.table("lojas")
+                .select("*")
+                .or_(f"id.eq.{param_cod},codigo_loja.eq.{param_cod}")
+                .limit(1)
+                .execute()
+            )
+            if res_loja.data:
+                st.session_state["sessao_vp"] = {
+                    "tipo": "loja",
+                    "modo": "loja",
+                    "loja": res_loja.data[0],
+                    "codigo_loja": param_cod,
+                    "usuario": param_usuario,
+                }
+                return True
+        st.query_params.clear()
 
     col_esq, col_centro, col_dir = st.columns([1, 2.2, 1])
     with col_centro:
@@ -529,7 +536,9 @@ def verificar_login():
                 if st.form_submit_button("Entrar na Loja", use_container_width=True, type="primary"):
                     sessao_obj, erro_msg = autenticar_acesso(codigo_digitado, senha_digitada, modo="loja")
                     if sessao_obj:
-                        usuario_id = str(sessao_obj.get("usuario") or sessao_obj.get("nome") or "admin")
+                        st.session_state["sessao_vp"] = sessao_obj
+                        usuario_raw = sessao_obj.get("usuario")
+                        usuario_id = str(usuario_raw.get("nome") if isinstance(usuario_raw, dict) else (usuario_raw or sessao_obj.get("nome") or "admin"))
                         cod_l = str(codigo_digitado).strip()
                         st.query_params["m"] = "loja"
                         st.query_params["l"] = cod_l
