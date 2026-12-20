@@ -390,17 +390,25 @@ def buscar_loja_por_codigo(codigo_loja):
 
     return None
 
+def verificar_senha(senha_digitada: str, senha_salva: str) -> bool:
+    """Aceita tanto hash (novo padrão) quanto texto puro legado."""
+    senha_digitada = str(senha_digitada or "").strip()
+    senha_salva = str(senha_salva or "").strip()
+    if not senha_digitada or not senha_salva:
+        return False
+    return senha_digitada == senha_salva or gerar_hash_senha(senha_digitada) == senha_salva
+
+
 def autenticar_acesso(codigo, senha, modo="loja"):
     senha = str(senha).strip()
 
     if modo == "super_admin":
         if not senha:
             return None, "Informe a Senha Mestra do Super-Admin."
-        if senha == obter_senha_super_admin():
+        if verificar_senha(senha, obter_senha_super_admin()):
             return {
                 "tipo": "super_admin",
                 "codigo": "SUPERADMIN",
-                "senha": senha,
             }, None
         return None, "Senha Mestra incorreta."
 
@@ -415,7 +423,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
         liberado_rede, status_rede_txt, _, _ = avaliar_status_assinatura(rede_obj)
         if not liberado_rede:
             return None, f"Acesso desta rede está bloqueado ({status_rede_txt}). Regularize sua assinatura."
-        if str(rede_obj.get("senha_matriz") or "").strip() != senha:
+        if not verificar_senha(senha, str(rede_obj.get("senha_matriz") or "").strip()):
             return None, "Senha da Matriz incorreta."
 
         res_filiais = (
@@ -503,20 +511,43 @@ def verificar_login():
         token_esperado = gerar_token_sessao(param_modo, param_cod, param_usuario)
         if hmac.compare_digest(param_token, token_esperado):
             if param_modo == "loja" and param_cod:
+                param_cod_limpo = str(param_cod).strip()
+                if param_cod_limpo.isdigit():
+                    filtro = f"id.eq.{param_cod_limpo},codigo_loja.eq.{param_cod_limpo}"
+                else:
+                    filtro = f"codigo_loja.eq.{param_cod_limpo}"
+
                 res_loja = (
                     supabase.table("lojas")
                     .select("*")
-                    .or_(f"id.eq.{param_cod},codigo_loja.eq.{param_cod}")
+                    .or_(filtro)
                     .limit(1)
                     .execute()
                 )
+
                 if res_loja.data:
+                    import ast
+                    import json
+
+                    usuario_obj = param_usuario
+                    if isinstance(param_usuario, str):
+                        try:
+                            usuario_obj = json.loads(param_usuario)
+                        except Exception:
+                            try:
+                                usuario_obj = ast.literal_eval(param_usuario)
+                            except Exception:
+                                usuario_obj = {}
+
+                    if not isinstance(usuario_obj, dict):
+                        usuario_obj = {}
+
                     st.session_state["sessao_vp"] = {
                         "tipo": "loja",
                         "modo": "loja",
                         "loja": res_loja.data[0],
                         "codigo_loja": param_cod,
-                        "usuario": param_usuario,
+                        "usuario": usuario_obj,
                     }
                     return True
             st.query_params.clear()
@@ -582,7 +613,7 @@ def verificar_login():
                         st.session_state["sessao_vp"] = sessao_obj
                         st.query_params["m"] = "super_admin"
                         st.query_params["l"] = "SUPERADMIN"
-                        st.query_params["s"] = str(senha_sa).strip()
+                        st.query_params.pop("s", None)
                         st.rerun()
                     else:
                         st.error(erro_msg)
@@ -1276,8 +1307,7 @@ def renderizar_painel_rede(sessao):
                     "nome": f"Diretoria ({rede['nome_rede']})",
                     "cargo": "admin",
                 },
-                "codigo": str(f_obj.get("codigo_loja") or f_obj["id"]),
-                "senha": f_obj["senha"],
+                "codigo_loja": str(f_obj.get("codigo_loja") or f_obj["id"]),
                 "retorno_rede": sessao,
             }
             st.rerun()
@@ -2641,18 +2671,33 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         placeholder="Aponte o leitor Bluetooth ou digite o código...",
     ).strip()
 
-    # Busca automática no df atual pelo EAN
+    # Busca automática nos dados carregados pelo EAN (sem depender de `df`)
     produto_encontrado = None
-    df_ref = df if "df" in globals() else pd.DataFrame()
-    if ean_serie and not df_ref.empty and "EAN" in df_ref.columns:
-        df_match = df_ref[df_ref["EAN"].astype(str).str.strip() == ean_serie]
+    _df_global = globals().get("df")
+    if "dados_processados" in globals() and dados_processados:
+        df_ref = pd.DataFrame(dados_processados)
+    elif isinstance(_df_global, pd.DataFrame):
+        df_ref = _df_global
+    else:
+        df_ref = pd.DataFrame()
+
+    # Identifica o nome da coluna de EAN e de Setor disponíveis
+    col_ean = "EAN" if "EAN" in df_ref.columns else ("codigo_barras" if "codigo_barras" in df_ref.columns else None)
+    col_setor = "Setor" if "Setor" in df_ref.columns else ("setor" if "setor" in df_ref.columns else None)
+
+    if ean_serie and not df_ref.empty and col_ean:
+        df_match = df_ref[df_ref[col_ean].astype(str).str.strip() == str(ean_serie).strip()]
         if not df_match.empty:
             produto_encontrado = df_match.iloc[-1]
 
     if produto_encontrado is not None:
-        nome_padrao = str(produto_encontrado.get("Produto", ""))
-        setor_padrao = str(produto_encontrado.get("Setor", "Mercearia"))
-        custo_padrao = float(produto_encontrado.get("Custo Unit.", 0.0) or 0.0)
+        nome_padrao = str(produto_encontrado.get("Produto") or produto_encontrado.get("nome") or "")
+        setor_padrao = str(produto_encontrado.get("Setor") or produto_encontrado.get("setor") or "Mercearia")
+        custo_padrao = float(
+            produto_encontrado.get("Custo Unit.")
+            or produto_encontrado.get("preco_custo")
+            or 0.0
+        )
         st.info(f"📦 Encontrado: **{nome_padrao}** | Setor: **{setor_padrao}**")
     else:
         nome_padrao = ""
@@ -2668,9 +2713,12 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         key="input_nome_serie",
         placeholder="Nome do produto",
     )
-    df_ref = df if "df" in globals() else pd.DataFrame()
-    setores_disp = sorted(list(df_ref["Setor"].dropna().unique())) if (
-                not df_ref.empty and "Setor" in df_ref.columns) else ["Mercearia", "Pet Shop", "Automotivo"]
+
+    setores_disp = (
+        sorted(list(df_ref[col_setor].dropna().astype(str).unique()))
+        if (not df_ref.empty and col_setor)
+        else ["Mercearia", "Pet Shop", "Automotivo"]
+    )
     if setor_padrao not in setores_disp:
         setores_disp.append(setor_padrao)
     setor_serie = c_s2.selectbox(
