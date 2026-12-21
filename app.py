@@ -301,6 +301,31 @@ hr {
         font-size: 1.25rem !important;
     }
 }
+/* Esconde a faixa vazia do topo e o botão Deploy do Streamlit */
+[data-testid="stHeader"] {
+    background: transparent !important;
+    height: 0px !important;
+}
+[data-testid="stToolbar"] {
+    display: none !important;
+}
+
+/* Efeito sutil ao passar o mouse nos cards de KPI */
+.vp-kpi-card {
+    transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+.vp-kpi-card:hover {
+    transform: translateY(-2px);
+    border-color: rgba(124, 58, 237, 0.55) !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+/* Modais / Diálogos (se usar st.dialog) no tema escuro */
+div[data-testid="stDialog"] > div > div {
+    background-color: #141724 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 16px !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
