@@ -2802,6 +2802,12 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         placeholder="Aponte o leitor Bluetooth ou digite o código...",
     ).strip()
 
+    if st.toggle("📷 Usar câmera no Modo Ultrarrápido", key="toggle_cam_rapido"):
+        renderizar_leitor_ao_vivo(
+            alvo_placeholder="leitor bluetooth ou digite o código",
+            widget_id="reader_rapido"
+        )
+
     # Busca automática nos dados carregados pelo EAN (sem depender de `df`)
     produto_encontrado = None
     _df_global = globals().get("df")
