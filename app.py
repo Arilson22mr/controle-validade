@@ -1304,7 +1304,9 @@ def renderizar_painel_super_admin(sessao):
         """
         <div class="vp-header" translate="no">
             <div>
-                <h1 class="vp-header-title">Validade<span>Pro</span> — Gestão SaaS</h1>
+                <div style="font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 6px;">
+    <span style="color: #FFFFFF !important;">Validade</span><span style="color: #7C3AED !important;">Pro</span>
+</div>
                 <p class="vp-header-sub">Painel Super-Admin • Controle de Lojas, Redes, Mensalidades (MRR) e Bloqueios Automáticos</p>
             </div>
             <div class="vp-header-badge">👑 Super-Admin</div>
@@ -1778,7 +1780,9 @@ def renderizar_painel_rede(sessao):
                 f"""
                         <div class="vp-header" translate="no" style="margin-bottom: 12px;">
                             <div>
-                                <h1 class="vp-header-title">Validade<span>Pro</span></h1>
+                                <div style="font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 6px;">
+    <span style="color: #FFFFFF !important;">Validade</span><span style="color: #7C3AED !important;">Pro</span>
+</div>
                                 <p class="vp-header-sub">
                                     🏢 <b>{rede['nome_rede']}</b> • Painel Executivo Multi-Loja • <b>{len(filiais)}</b> filial(is) conectada(s)
                                 </p>
