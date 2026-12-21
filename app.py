@@ -499,6 +499,67 @@ button[data-testid="stSidebarCollapseButton"]:hover {
     border-color: #7C3AED !important;
     background-color: rgba(124, 58, 237, 0.22) !important;
 }
+/* Card da Ronda PVPS com borda lateral por urgência */
+.vp-ronda-card {
+    background: #181B29;
+    border: 1px solid #2A2F45;
+    border-left: 4px solid #7C3AED;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+}
+.vp-ronda-card.vencido {
+    border-left-color: #EF4444;
+    background: rgba(239, 68, 68, 0.06);
+}
+.vp-ronda-card.avariado {
+    border-left-color: #A855F7;
+    background: rgba(168, 85, 247, 0.07);
+}
+.vp-ronda-card.urgente {
+    border-left-color: #F97316;
+    background: rgba(249, 115, 22, 0.06);
+}
+.vp-ronda-card.alerta {
+    border-left-color: #EAB308;
+    background: rgba(234, 179, 8, 0.05);
+}
+.vp-ronda-titulo {
+    color: #F9FAFB;
+    font-size: 0.95rem;
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+.vp-ronda-tarefa {
+    color: #D1D5DB;
+    font-size: 0.84rem;
+    line-height: 1.35;
+}
+.vp-ronda-meta {
+    color: #9CA3AF;
+    font-size: 0.78rem;
+    margin-top: 6px;
+}
+
+/* Destaque para o painel/bloco de Baixa */
+.vp-baixa-header {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.16) 0%, rgba(24, 27, 41, 0.95) 100%);
+    border: 1px solid rgba(124, 58, 237, 0.35);
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 12px;
+}
+.vp-baixa-header h4 {
+    color: #F9FAFB;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+}
+.vp-baixa-header p {
+    color: #9CA3AF;
+    margin: 4px 0 0 0;
+    font-size: 0.82rem;
+}
     </style>
 """, unsafe_allow_html=True)
 
@@ -4137,21 +4198,34 @@ if nomes_abas:
                         id_r = int(item_r["ID"])
                         if item_r["Dias Restantes"] < 0:
                             tarefa_pvps = "⛔ RETIRAR IMEDIATAMENTE DA GÔNDOLA (Produto Vencido)"
+                            classe_ronda = "vencido"
                         elif item_r["Avariado"]:
                             tarefa_pvps = "🟣 Conferir embalagem avariada e etiqueta de desconto na área de oferta"
+                            classe_ronda = "avariado"
                         elif item_r["Dias Restantes"] <= 7:
                             tarefa_pvps = "🟠 Puxar p/ frente (PVPS) + Colar placa de promoção urgente"
+                            classe_ronda = "urgente"
                         else:
                             tarefa_pvps = "🟡 Puxar p/ frente (PVPS) + Verificar placa de oferta"
+                            classe_ronda = "alerta"
 
                         with st.container(border=True):
                             c_info_r, c_acao_r = st.columns([3.2, 2.3])
                             with c_info_r:
-                                st.markdown(f"**{item_r['Status']} • [{item_r['Setor']}] {item_r['Produto']}**")
-                                st.caption(
-                                    f"Lote: `{item_r['Lote']}` • Qtd: **{item_r['Qtd']} un.** • Validade: **{item_r['Validade']}** ({item_r['Dias Restantes']}d) • {item_r['Ação / Etiqueta']}"
+                                st.markdown(
+                                    f"""
+                                                        <div class="vp-ronda-card {classe_ronda}" style="margin-bottom:0;">
+                                                            <div class="vp-ronda-titulo">{item_r['Status']} • [{item_r['Setor']}] {item_r['Produto']}</div>
+                                                            <div class="vp-ronda-meta">
+                                                                Lote: <b>{item_r['Lote']}</b> • Qtd: <b>{item_r['Qtd']} un.</b> • Validade: <b>{item_r['Validade']}</b> ({item_r['Dias Restantes']}d) • {item_r['Ação / Etiqueta']}
+                                                            </div>
+                                                            <div class="vp-ronda-tarefa" style="margin-top:6px;">
+                                                                <b>Checklist:</b> {tarefa_pvps}
+                                                            </div>
+                                                        </div>
+                                                        """,
+                                    unsafe_allow_html=True,
                                 )
-                                st.markdown(f"**Checklist:** {tarefa_pvps}")
 
                             with c_acao_r:
                                 if item_r["Conferido_Hoje"]:
