@@ -1,3 +1,4 @@
+import os
 import streamlit as st
 import streamlit.components.v1 as components
 import pandas as pd
@@ -9,12 +10,21 @@ from fpdf import FPDF
 from supabase import create_client
 from datetime import datetime, date, timedelta
 
+def obter_segredo(chave: str, padrao: str = "") -> str:
+    valor = os.getenv(chave)
+    if valor:
+        return valor
+    try:
+        return st.secrets.get(chave, padrao)
+    except Exception:
+        return padrao
+
 def gerar_hash_senha(senha: str) -> str:
-    salt = st.secrets.get("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
+    salt = obter_segredo("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
     return hmac.new(salt.encode("utf-8"), senha.encode("utf-8"), hashlib.sha256).hexdigest()
 
 def gerar_token_sessao(modo: str, loja_id: str, usuario_id: str) -> str:
-    salt = st.secrets.get("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
+    salt = obter_segredo("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
     msg = f"{modo}|{loja_id}|{usuario_id}".encode("utf-8")
     return hmac.new(salt.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:24]
 
@@ -32,15 +42,18 @@ st.markdown("""
 # --- CONEXÃO COM O SUPABASE ---
 @st.cache_resource
 def iniciar_conexao():
-    return create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
+    return create_client(
+        obter_segredo("SUPABASE_URL"),
+        obter_segredo("SUPABASE_KEY"),
+    )
 
 supabase = iniciar_conexao()
 
 def obter_senha_super_admin():
-    try:
-        return str(st.secrets["SUPER_ADMIN_SENHA"]).strip()
-    except Exception:
-        return st.secrets.get("ADMIN_MASTER_PASSWORD", "")
+    senha = obter_segredo("SUPER_ADMIN_SENHA")
+    if senha:
+        return str(senha).strip()
+    return obter_segredo("ADMIN_MASTER_PASSWORD", "")
 
 SETORES_PADRAO = [
     "🥬 Hortifrúti (FLV)",
