@@ -391,6 +391,42 @@ div[data-baseweb="radio"] div[aria-checked="true"] > div:first-child {
 div[data-baseweb="radio"] div[aria-checked="true"] > div:first-child > div {
     background-color: #7C3AED !important;
 }
+/* Área de upload de arquivos (st.file_uploader) no padrão escuro/roxo */
+div[data-testid="stFileUploader"] section {
+    background-color: #181B29 !important;
+    border: 1px dashed #374151 !important;
+    border-radius: 12px !important;
+    transition: border-color 0.2s ease, background-color 0.2s ease !important;
+}
+div[data-testid="stFileUploader"] section:hover {
+    border-color: #7C3AED !important;
+    background-color: rgba(124, 58, 237, 0.08) !important;
+}
+
+/* Botões de download (exportar relatório / Excel) */
+div[data-testid="stDownloadButton"] > button {
+    background-color: #1E2235 !important;
+    color: #DDD6FE !important;
+    border: 1px solid rgba(124, 58, 237, 0.45) !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease !important;
+}
+div[data-testid="stDownloadButton"] > button:hover {
+    background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%) !important;
+    color: #FFFFFF !important;
+    border-color: #8B5CF6 !important;
+}
+
+/* Notificações rápidas flutuantes (st.toast) */
+div[data-testid="stToast"] {
+    background-color: #181B29 !important;
+    border: 1px solid rgba(124, 58, 237, 0.5) !important;
+    border-left: 4px solid #7C3AED !important;
+    border-radius: 12px !important;
+    color: #F3F4F6 !important;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
