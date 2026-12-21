@@ -3553,11 +3553,11 @@ if dados_processados:
             cards_html.append("</div>")
             st.markdown("".join(cards_html), unsafe_allow_html=True)
 
-        # Opção rápida: no celular mostra cards por padrão; no PC pode alternar para tabela se quiser
-        modo_tabela = st.toggle("📊 Ver em modo tabela (planilha)", value=False, key=f"modo_tab_{id(df_alvo)}")
-        if modo_tabela:
-            st.dataframe(df_alvo[colunas_visiveis], use_container_width=True, hide_index=True)
-            return
+            # Opção rápida: no celular mostra cards por padrão; no PC pode alternar para tabela se quiser
+            modo_tabela = st.toggle("📊 Ver em modo tabela (planilha)", value=False, key=f"modo_tab_{id(df_alvo)}")
+            if modo_tabela:
+                st.dataframe(df_alvo[colunas_visiveis], use_container_width=True, hide_index=True)
+                return
 
         cards_html = ['<div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">']
         for _, row in df_alvo.iterrows():
