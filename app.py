@@ -2343,7 +2343,7 @@ else:
     col_tit, col_sair = st.columns([5, 1])
 
 col_tit.title(f"📅 {loja['nome_loja']}")
-col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario['nome']}** ({LABELS_CARGO.get(CARGO, CARGO)})")
+col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario.get('nome', 'Utilizador')}** ({LABELS_CARGO.get(CARGO, CARGO)})")
 
 if col_sair.button("Sair 🔒", use_container_width=True):
     st.session_state["sessao_vp"] = None
