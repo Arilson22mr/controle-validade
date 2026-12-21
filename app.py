@@ -2482,21 +2482,136 @@ perda_descarte_total = sum(
 )
 
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
+total_lotes = len(dados_processados)
+sub_total = f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else "Lotes monitorados"
+sub_evitado = f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else "Economia acumulada"
+
+st.markdown("""
+<style>
+.vp-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 10px;
+    margin-bottom: 14px;
+}
+.vp-kpi-grid.cols-5 {
+    grid-template-columns: repeat(5, 1fr);
+}
+.vp-kpi-card {
+    background: #181B29;
+    border: 1px solid #2A2F45;
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+.vp-kpi-label {
+    color: #9CA3AF;
+    font-size: 0.78rem;
+    font-weight: 500;
+    margin-bottom: 4px;
+}
+.vp-kpi-value {
+    color: #F3F4F6;
+    font-size: 1.35rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.vp-kpi-sub {
+    color: #6B7280;
+    font-size: 0.72rem;
+    margin-top: 4px;
+}
+.c-red { color: #F87171 !important; }
+.c-orange { color: #FB923C !important; }
+.c-yellow { color: #FBBF24 !important; }
+.c-green { color: #4ADE80 !important; }
+.c-purple { color: #A78BFA !important; }
+
+/* No celular: grade 2x2 estilo aplicativo */
+@media (max-width: 768px) {
+    .vp-kpi-grid,
+    .vp-kpi-grid.cols-5 {
+        grid-template-columns: 1fr 1fr !important;
+        gap: 8px !important;
+    }
+    .vp-kpi-card {
+        padding: 10px 12px !important;
+        border-radius: 12px !important;
+    }
+    .vp-kpi-value {
+        font-size: 1.2rem !important;
+    }
+}
+</style>
+""", unsafe_allow_html=True)
+
 if PODE_VER_CUSTOS:
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
-    k1.metric("📦 Total de Lotes", len(dados_processados), delta=f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else None, delta_color="off")
-    k2.metric("🔴 Vencidos", qtd_vencidos)
-    k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
-    k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
-    k5.metric("💰 Risco (≤ 30d / Avaria)", f"R$ {risco_financeiro_30d:,.2f}")
-    k6.metric("🛡️ Prejuízo Evitado", f"R$ {prejuizo_evitado_total:,.2f}", delta=f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else None, delta_color="inverse")
+    st.markdown(f"""
+    <div class="vp-kpi-grid">
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">R$ em Risco (30d)</div>
+            <div class="vp-kpi-value c-yellow">R$ {risco_financeiro_30d:,.2f}</div>
+            <div class="vp-kpi-sub">Vencimento / avaria</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Vencidos</div>
+            <div class="vp-kpi-value c-red">{qtd_vencidos} itens</div>
+            <div class="vp-kpi-sub">Retirar imediatamente</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Urgentes (≤ 7d)</div>
+            <div class="vp-kpi-value c-orange">{qtd_urgentes} itens</div>
+            <div class="vp-kpi-sub">Ação rápida / PVPS</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Atenção (≤ 30d)</div>
+            <div class="vp-kpi-value c-yellow">{qtd_atencao} itens</div>
+            <div class="vp-kpi-sub">Acompanhar validade</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Prejuízo Evitado</div>
+            <div class="vp-kpi-value c-green">R$ {prejuizo_evitado_total:,.2f}</div>
+            <div class="vp-kpi-sub">{sub_evitado}</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Total de Lotes</div>
+            <div class="vp-kpi-value">{total_lotes}</div>
+            <div class="vp-kpi-sub">{sub_total}</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 else:
-    k1, k2, k3, k4, k5 = st.columns(5)
-    k1.metric("📦 Total de Lotes", len(dados_processados))
-    k2.metric("🔴 Vencidos", qtd_vencidos)
-    k3.metric("🟠 Urgentes (≤ 7d)", qtd_urgentes)
-    k4.metric("🟡 Atenção (≤ 30d)", qtd_atencao)
-    k5.metric("🟣 Avariados", qtd_avariados)
+    st.markdown(f"""
+    <div class="vp-kpi-grid cols-5">
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Vencidos</div>
+            <div class="vp-kpi-value c-red">{qtd_vencidos} itens</div>
+            <div class="vp-kpi-sub">Retirar imediatamente</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Urgentes (≤ 7d)</div>
+            <div class="vp-kpi-value c-orange">{qtd_urgentes} itens</div>
+            <div class="vp-kpi-sub">Ação rápida / PVPS</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Atenção (≤ 30d)</div>
+            <div class="vp-kpi-value c-yellow">{qtd_atencao} itens</div>
+            <div class="vp-kpi-sub">Acompanhar validade</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Avariados</div>
+            <div class="vp-kpi-value c-purple">{qtd_avariados} itens</div>
+            <div class="vp-kpi-sub">Separar para troca</div>
+        </div>
+        <div class="vp-kpi-card">
+            <div class="vp-kpi-label">Total de Lotes</div>
+            <div class="vp-kpi-value">{total_lotes}</div>
+            <div class="vp-kpi-sub">Lotes monitorados</div>
+        </div>
+    </div>
+    """, unsafe_allow_html=True)
 
 st.divider()
 
