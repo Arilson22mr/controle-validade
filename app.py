@@ -246,11 +246,11 @@ def montar_lote_db(lote_digitado, avariado=False):
 # --- COMPONENTE DE LEITOR AO VIVO (CÂMERA TRASEIRA CONTÍNUA NO NAVEGADOR) ---
 def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad"):
     html_scanner = f"""
-    <div style="font-family: sans-serif; text-align: center; background: #111827; padding: 12px; border-radius: 10px; border: 1px solid #374151;">
+    <div style="font-family: sans-serif; text-align: center; background: #181B29; padding: 12px; border-radius: 14px; border: 1px solid #2A2F45;">
         <div id="status-scan-{widget_id}" style="color: #FBBF24; font-size: 14px; font-weight: 600; margin-bottom: 8px;">
-            📷 Iniciando câmera traseira... Aponte para o código de barras
+            📷 Iniciando câmera... Aponte para o código de barras
         </div>
-        <div id="{widget_id}" style="width: 100%; max-width: 440px; margin: 0 auto; border-radius: 8px; overflow: hidden;"></div>
+        <div id="{widget_id}" style="width: 100%; max-width: 440px; min-height: 220px; margin: 0 auto; border-radius: 10px; overflow: hidden; background: #0F111A;"></div>
         <div style="color: #9CA3AF; font-size: 12px; margin-top: 8px;">
             Mantenha a 12–18 cm de distância. A leitura ocorre automaticamente.
         </div>
@@ -258,83 +258,110 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
 
     <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script>
-        const statusEl = document.getElementById("status-scan-{widget_id}");
-        const filtroPlaceholder = "{alvo_placeholder}".toLowerCase();
-        let jaLeu = false;
+        (function() {{
+            const statusEl = document.getElementById("status-scan-{widget_id}");
+            const filtroPlaceholder = "{alvo_placeholder}".toLowerCase();
+            let jaLeu = false;
 
-        function tocarBip() {{
-            try {{
-                const ctx = new (window.AudioContext || window.webkitAudioContext)();
-                const osc = ctx.createOscillator();
-                const gain = ctx.createGain();
-                osc.type = "sine";
-                osc.frequency.setValueAtTime(1050, ctx.currentTime);
-                gain.gain.setValueAtTime(0.15, ctx.currentTime);
-                osc.connect(gain);
-                gain.connect(ctx.destination);
-                osc.start();
-                osc.stop(ctx.currentTime + 0.12);
-            }} catch (e) {{}}
-        }}
+            function tocarBip() {{
+                try {{
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(1050, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.12);
+                }} catch (e) {{}}
+            }}
 
-        function enviarEanParaStreamlit(codigo) {{
-            try {{
-                const docPai = window.parent.document;
-                const inputs = docPai.querySelectorAll('input[type="text"]');
-                let campoAlvo = null;
+            function enviarEanParaStreamlit(codigo) {{
+                try {{
+                    const docPai = window.parent.document;
+                    const inputs = docPai.querySelectorAll('input[type="text"]');
+                    let campoAlvo = null;
 
-                for (const inp of inputs) {{
-                    const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
-                    if (ph.includes(filtroPlaceholder)) {{
-                        campoAlvo = inp;
-                        break;
+                    for (const inp of inputs) {{
+                        const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
+                        if (ph.includes(filtroPlaceholder)) {{
+                            campoAlvo = inp;
+                            break;
+                        }}
                     }}
+
+                    if (campoAlvo) {{
+                        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
+                        setter.call(campoAlvo, codigo);
+                        campoAlvo.dispatchEvent(new Event("input", {{ bubbles: true }}));
+                        campoAlvo.dispatchEvent(new Event("change", {{ bubbles: true }}));
+                        campoAlvo.dispatchEvent(new KeyboardEvent("keydown", {{ key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }}));
+                        campoAlvo.blur();
+                    }}
+                }} catch (err) {{}}
+            }}
+
+            function iniciarScanner() {{
+                if (typeof Html5Qrcode === "undefined") {{
+                    statusEl.style.color = "#F87171";
+                    statusEl.innerText = "⚠️ Não foi possível carregar o leitor (verifique a internet).";
+                    return;
                 }}
 
-                if (campoAlvo) {{
-                    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-                    setter.call(campoAlvo, codigo);
-                    campoAlvo.dispatchEvent(new Event("input", {{ bubbles: true }}));
-                    campoAlvo.dispatchEvent(new Event("change", {{ bubbles: true }}));
-                    campoAlvo.dispatchEvent(new KeyboardEvent("keydown", {{ key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }}));
-                    campoAlvo.blur();
-                }}
-            }} catch (err) {{}}
-        }}
+                const html5QrCode = new Html5Qrcode("{widget_id}");
+                const config = {{
+                    fps: 15,
+                    qrbox: {{ width: 260, height: 120 }},
+                    aspectRatio: 1.5,
+                    formatsToSupport: [
+                        Html5QrcodeSupportedFormats.EAN_13,
+                        Html5QrcodeSupportedFormats.EAN_8,
+                        Html5QrcodeSupportedFormats.UPC_A,
+                        Html5QrcodeSupportedFormats.UPC_E,
+                        Html5QrcodeSupportedFormats.CODE_128
+                    ]
+                }};
 
-        const html5QrCode = new Html5Qrcode("{widget_id}");
-        const config = {{
-            fps: 15,
-            qrbox: {{ width: 270, height: 120 }},
-            aspectRatio: 1.5,
-            formatsToSupport: [
-                Html5QrcodeSupportedFormats.EAN_13,
-                Html5QrcodeSupportedFormats.EAN_8,
-                Html5QrcodeSupportedFormats.UPC_A,
-                Html5QrcodeSupportedFormats.UPC_E,
-                Html5QrcodeSupportedFormats.CODE_128
-            ]
-        }};
+                const aoLer = (decodedText) => {{
+                    if (jaLeu) return;
+                    jaLeu = true;
+                    tocarBip();
+                    statusEl.style.color = "#34D399";
+                    statusEl.innerText = "✅ Código lido: " + decodedText;
+                    html5QrCode.stop().catch(() => {{}});
+                    enviarEanParaStreamlit(decodedText);
+                }};
 
-        html5QrCode.start({{ facingMode: "environment" }}, config, (decodedText) => {{
-            if (jaLeu) return;
-            jaLeu = true;
-            tocarBip();
-            statusEl.style.color = "#34D399";
-            statusEl.innerText = "✅ Código lido: " + decodedText;
-            html5QrCode.stop().catch(() => {{}});
-            enviarEanParaStreamlit(decodedText);
-        }}).then(() => {{
-            statusEl.style.color = "#60A5FA";
-            statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
-        }}).catch((err) => {{
-            statusEl.style.color = "#F87171";
-            statusEl.innerText = "⚠️ Não foi possível abrir a câmera automática. Verifique a permissão do navegador.";
-        }});
+                // Tenta câmera traseira primeiro; se falhar (ex: PC), tenta câmera padrão
+                html5QrCode.start({{ facingMode: "environment" }}, config, aoLer)
+                    .then(() => {{
+                        statusEl.style.color = "#60A5FA";
+                        statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
+                    }})
+                    .catch(() => {{
+                        html5QrCode.start({{ facingMode: "user" }}, config, aoLer)
+                            .then(() => {{
+                                statusEl.style.color = "#60A5FA";
+                                statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
+                            }})
+                            .catch((err) => {{
+                                statusEl.style.color = "#F87171";
+                                statusEl.innerText = "⚠️ Erro ao abrir câmera: " + (err && err.message ? err.message : err);
+                            }});
+                    }});
+            }}
+
+            if (document.readyState === "loading") {{
+                document.addEventListener("DOMContentLoaded", iniciarScanner);
+            }} else {{
+                setTimeout(iniciarScanner, 250);
+            }}
+        }})();
     </script>
     """
-    components.html(html_scanner, height=330)
-
+    components.html(html_scanner, height=360)
 # --- GERADOR DE ETIQUETAS PROMOCIONAIS EM PDF A4 (GRADE 2x3) ---
 def _texto_latin1(texto):
     return str(texto or "").encode("latin-1", "replace").decode("latin-1")
