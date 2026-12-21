@@ -234,6 +234,38 @@ div[data-testid="stExpander"] {
 div[data-testid="stExpander"]:hover {
     border-color: rgba(124, 58, 237, 0.45) !important;
 }
+/* Barra lateral (Sidebar) no padrão escuro/roxo */
+section[data-testid="stSidebar"] {
+    background: linear-gradient(180deg, #11131F 0%, #0D0F18 100%) !important;
+    border-right: 1px solid #2A2F45 !important;
+}
+section[data-testid="stSidebar"] .stMarkdown p,
+section[data-testid="stSidebar"] label {
+    color: #D1D5DB !important;
+}
+
+/* Barra de rolagem (Scrollbar) fina e discreta */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #0D0F18;
+}
+::-webkit-scrollbar-thumb {
+    background: #2A2F45;
+    border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #7C3AED;
+}
+
+/* Badges de alertas/avisos (st.info, st.warning, st.success, st.error) mais modernos */
+div[data-testid="stAlert"] {
+    border-radius: 12px !important;
+    border-width: 1px !important;
+    border-left-width: 4px !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
