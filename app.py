@@ -1771,15 +1771,30 @@ def renderizar_painel_rede(sessao):
             st.session_state["sessao_vp"] = sessao["retorno_super_admin"]
             st.rerun()
     else:
-        col_t, col_s = st.columns([5, 1])
+        col_t, col_s = st.columns([6, 1])
 
-    col_t.title(f"🏢 {rede['nome_rede']} — Painel Executivo")
-    col_t.caption(f"Visão Consolidada Multi-Loja • {len(filiais)} filial(is) conectada(s)")
+        with col_t:
+            st.markdown(
+                f"""
+                        <div class="vp-header" translate="no" style="margin-bottom: 12px;">
+                            <div>
+                                <h1 class="vp-header-title">Validade<span>Pro</span></h1>
+                                <p class="vp-header-sub">
+                                    🏢 <b>{rede['nome_rede']}</b> • Painel Executivo Multi-Loja • <b>{len(filiais)}</b> filial(is) conectada(s)
+                                </p>
+                            </div>
+                            <div class="vp-header-badge">● Sistema Online</div>
+                        </div>
+                        """,
+                unsafe_allow_html=True,
+            )
 
-    if col_s.button("Sair 🔒", use_container_width=True):
-        st.session_state["sessao_vp"] = None
-        st.query_params.clear()
-        st.rerun()
+        with col_s:
+            st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+            if st.button("Sair 🔒", use_container_width=True, key="sair_rede"):
+                st.session_state["sessao_vp"] = None
+                st.query_params.clear()
+                st.rerun()
 
     ids_filiais = [f["id"] for f in filiais]
     mapa_nomes_filiais = {f["id"]: f["nome_loja"] for f in filiais}
@@ -2886,12 +2901,28 @@ elif tem_retorno_sa:
 else:
     col_tit, col_sair = st.columns([5, 1])
 
-col_tit.title(f"📅 {loja['nome_loja']}")
-col_tit.caption(f"Código da Loja: **{codigo_exibicao}** | Logado como: **{usuario.get('nome', 'Utilizador')}** ({LABELS_CARGO.get(CARGO, CARGO)})")
-if col_sair.button("Sair 🔒", use_container_width=True):
-    st.session_state["sessao_vp"] = None
-    st.query_params.clear()
-    st.rerun()
+with col_tit:
+    st.markdown(
+        f"""
+        <div class="vp-header" translate="no" style="margin-bottom: 12px;">
+            <div>
+                <h1 class="vp-header-title">Validade<span>Pro</span></h1>
+                <p class="vp-header-sub">
+                    🏪 <b>{loja['nome_loja']}</b> • Código: <b>{codigo_exibicao}</b> • Logado como: <b>{usuario.get('nome', 'Utilizador')}</b> ({LABELS_CARGO.get(CARGO, CARGO)})
+                </p>
+            </div>
+            <div class="vp-header-badge">● Sistema Online</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+with col_sair:
+    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+    if st.button("Sair 🔒", use_container_width=True, key="sair_loja"):
+        st.session_state["sessao_vp"] = None
+        st.query_params.clear()
+        st.rerun()
 
 # --- 7. PROCESSAMENTO DOS DADOS ---
 produtos_salvos = listar_produtos()
@@ -2994,19 +3025,6 @@ perda_descarte_total = sum(
     float(l.get("valor_total") or 0)
     for l in logs_auditoria
     if l.get("acao") == "BAIXA" and ("Perda" in str(l.get("motivo") or "") or "Avaria" in str(l.get("motivo") or ""))
-)
-# --- CABEÇALHO MODERNO ---
-st.markdown(
-    """
-    <div class="vp-header" translate="no">
-        <div>
-            <h1 class="vp-header-title">Validade<span>Pro</span></h1>
-            <p class="vp-header-sub">Painel de controle de vencimentos e ação rápida</p>
-        </div>
-        <div class="vp-header-badge">● Sistema Online</div>
-    </div>
-    """,
-    unsafe_allow_html=True,
 )
 
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
