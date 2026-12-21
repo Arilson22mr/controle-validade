@@ -1548,10 +1548,15 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
     }
 
 # --- 4. FUNÇÕES DO BANCO DE DADOS (ISOLADAS POR LOJA) ---
-def listar_produtos():
-    res = supabase.table("produtos").select("*").eq("loja_id", LOJA_ID).execute()
+@st.cache_data(ttl=30, show_spinner=False)
+def _listar_produtos_cache(loja_id):
+    res = supabase.table("produtos").select("*").eq("loja_id", loja_id).execute()
     return res.data or []
 
+def listar_produtos():
+    return _listar_produtos_cache(LOJA_ID)
+
+@st.cache_data(ttl=300, show_spinner=False)
 def listar_catalogo_ean():
     try:
         res = supabase.table("catalogo_ean").select("*").execute()
@@ -1681,20 +1686,6 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
     _, lote_exib = extrair_info_lote(lote_db)
     venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
 
-    dados_insert = {
-        "loja_id": LOJA_ID,
-        "nome": nome.strip(),
-        "lote": lote_db,
-        "setor": setor_limpo,
-        "quantidade": int(qtd),
-        "preco_custo": float(preco_custo),
-        "validade": validade.strftime("%Y-%m-%d"),
-    }
-    if ean_limpo:
-        dados_insert["ean"] = ean_limpo
-    if venda_val > 0:
-        dados_insert["preco_venda"] = venda_val
-
     try:
         supabase.table("produtos").insert(dados_insert).execute()
     except Exception:
@@ -1706,6 +1697,7 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
         except Exception:
             dados_fallback.pop("ean", None)
             supabase.table("produtos").insert(dados_fallback).execute()
+    _listar_produtos_cache.clear()
 
     if ean_limpo:
         try:
@@ -1713,6 +1705,7 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
                 "ean": ean_limpo,
                 "nome_produto": nome.strip()
             }).execute()
+            listar_catalogo_ean.clear()
         except Exception:
             pass
 
@@ -1819,17 +1812,20 @@ def adicionar_produtos_em_lote(lista_registros):
 
     try:
         supabase.table("produtos").insert(registros_banco).execute()
+        _listar_produtos_cache.clear()
     except Exception:
         for item in registros_banco:
             item.pop("setor", None)
             item.pop("ean", None)
             item.pop("preco_venda", None)
         supabase.table("produtos").insert(registros_banco).execute()
+        _listar_produtos_cache.clear()
 
     if catalogo_upsert:
         try:
             lista_cat = [{"ean": k, "nome_produto": v} for k, v in catalogo_upsert.items()]
             supabase.table("catalogo_ean").upsert(lista_cat).execute()
+            listar_catalogo_ean.clear()
         except Exception:
             pass
 
@@ -2810,6 +2806,7 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
                 "validade": val_serie.isoformat(),
                 "avariado": False,
             }).execute()
+            _listar_produtos_cache.clear()
 
             st.session_state["serie_contador"] += 1
             st.session_state["serie_ean"] = ""
