@@ -1193,7 +1193,7 @@ def verificar_login():
             """
             <div class="vp-header" translate="no">
                 <div>
-                    <h1 class="vp-header-title" style="color: #FFFFFF !important;">Validade<span style="color: #7C3AED !important;">Pro</span></h1>
+                    <h1 class="vp-header-title" style="background: none !important; -webkit-background-clip: border-box !important; -webkit-text-fill-color: #FFFFFF !important; color: #FFFFFF !important;">Validade<span style="background: none !important; -webkit-text-fill-color: #7C3AED !important; color: #7C3AED !important;">Pro</span></h1>
                     <p class="vp-header-sub">Acesso ao Sistema</p>
                 </div>
                 <div class="vp-header-badge">● Sistema Online</div>
