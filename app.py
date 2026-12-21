@@ -132,6 +132,21 @@ st.markdown("""
             font-size: 0.75rem;
             font-weight: 700;
         }
+        /* Abas horizontais com destaque roxo em vez de vermelho */
+button[data-baseweb="tab"] {
+    color: #9CA3AF !important;
+    font-weight: 600 !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #F9FAFB !important;
+}
+div[data-baseweb="tab-highlight"] {
+    background-color: #7C3AED !important;
+    height: 3px !important;
+}
+div[data-baseweb="tab-border"] {
+    background-color: #2A2F45 !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
