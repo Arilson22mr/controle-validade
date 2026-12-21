@@ -2742,54 +2742,114 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                 if datas_criacao:
                     ultima_entrada_str = formatar_data_curta_br(max(datas_criacao))
 
-            st.markdown(f"### 🏷️ {nome_prod_q}")
-            st.caption(f"**Setor:** `{setor_prod_q}`  •  **Cód. reduzido:** `{cod_reduzido_q}`  •  **EAN:** `{ean_prod_q}`")
+            # --- BADGE DE STATUS DO LOTE PRINCIPAL ---
+            status_up = str(lote_principal["Status"]).upper()
+            if "VENCIDO" in status_up:
+                badge_princ = '<span class="vp-badge-vencido">VENCIDO</span>'
+            elif "URGENTE" in status_up or "ATEN" in status_up or "AVARIA" in status_up:
+                badge_princ = f'<span class="vp-badge-alerta">{lote_principal["Dias Restantes"]}d</span>'
+            else:
+                badge_princ = '<span class="vp-badge-ok">NO PRAZO</span>'
+
+            # --- CARD CABEÇALHO DO PRODUTO ---
+            st.markdown(f"""
+            <div class="vp-card" style="margin-top:8px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <div style="font-size:1.05rem; font-weight:700; color:#F3F4F6;">🏷️ {nome_prod_q}</div>
+                    {badge_princ}
+                </div>
+                <div style="color:#9CA3AF; font-size:0.78rem; margin-top:6px;">
+                    Setor: <b style="color:#D1D5DB;">{setor_prod_q}</b> • Cód.: <b style="color:#D1D5DB;">{cod_reduzido_q}</b> • EAN: <b style="color:#D1D5DB;">{ean_prod_q}</b>
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
 
             aba_q_preco, aba_q_estoque, aba_q_baixa = st.tabs([
                 "💲 PREÇO",
-                "📦 ESTOQUE E MOVIMENTAÇÃO",
+                "📦 ESTOQUE",
                 "📤 BAIXA RÁPIDA",
             ])
 
             with aba_q_preco:
-                c_p1, c_p2 = st.columns(2)
-                with c_p1:
-                    with st.container(border=True):
-                        st.caption("VAREJO (R$) • Por unidade")
-                        if preco_varejo_q > 0:
-                            st.markdown(f"## R$ {preco_varejo_q:,.2f}")
-                            st.caption("Emb. 1 und.")
-                        else:
-                            st.markdown("## Não informado")
-                            st.caption("Cadastre o preço de venda no produto")
+                preco_txt = f"R$ {preco_varejo_q:,.2f}" if preco_varejo_q > 0 else "Não informado"
+                preco_sub = "Por unidade • Emb. 1 und." if preco_varejo_q > 0 else "Cadastre no produto"
 
-                with c_p2:
-                    with st.container(border=True):
-                        if lote_principal["Desconto_Pct"] > 0 and lote_principal["Preco_Por"] > 0:
-                            motivo_desconto_txt = "AVARIA / VALIDADE" if lote_principal["Avariado"] else "VALIDADE"
-                            st.caption(f"SUGESTÃO PROMOÇÃO {motivo_desconto_txt} ({lote_principal['Desconto_Pct']}% OFF)")
-                            st.markdown(f"## R$ {lote_principal['Preco_Por']:,.2f}")
-                            st.caption(f"Válido até {lote_principal['Validade']} ({lote_principal['Dias Restantes']}d)")
-                        else:
-                            st.caption("STATUS COMERCIAL / VALIDADE")
-                            st.markdown(f"### {lote_principal['Status']}")
-                            st.caption(f"Próximo vencimento: {lote_principal['Validade']}")
+                if lote_principal["Desconto_Pct"] > 0 and lote_principal["Preco_Por"] > 0:
+                    motivo_desc = "AVARIA / VALIDADE" if lote_principal["Avariado"] else "VALIDADE"
+                    card2_lbl = f"PROMOÇÃO {motivo_desc} ({lote_principal['Desconto_Pct']}% OFF)"
+                    card2_val = f"R$ {lote_principal['Preco_Por']:,.2f}"
+                    card2_cls = "c-green"
+                    card2_sub = f"Até {lote_principal['Validade']} ({lote_principal['Dias Restantes']}d)"
+                else:
+                    card2_lbl = "STATUS / VALIDADE"
+                    card2_val = str(lote_principal["Status"])
+                    card2_cls = "c-red" if "VENCIDO" in status_up else ("c-yellow" if lote_principal["Dias Restantes"] <= 30 else "c-green")
+                    card2_sub = f"Próx. venc.: {lote_principal['Validade']}"
+
+                st.markdown(f"""
+                <div class="vp-kpi-grid" style="grid-template-columns: 1fr 1fr; margin-top:6px;">
+                    <div class="vp-kpi-card">
+                        <div class="vp-kpi-label">Varejo (R$)</div>
+                        <div class="vp-kpi-value c-purple">{preco_txt}</div>
+                        <div class="vp-kpi-sub">{preco_sub}</div>
+                    </div>
+                    <div class="vp-kpi-card">
+                        <div class="vp-kpi-label">{card2_lbl}</div>
+                        <div class="vp-kpi-value {card2_cls}">{card2_val}</div>
+                        <div class="vp-kpi-sub">{card2_sub}</div>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
 
             with aba_q_estoque:
-                with st.container(border=True):
-                    st.markdown("**ESTOQUE FILIAL**")
-                    e_col1, e_col2 = st.columns(2)
-                    e_col1.metric("Disponível", f"{estoque_total_q} und.")
-                    e_col2.metric("Próximo Vencimento", lote_principal["Validade"], delta=f"{lote_principal['Dias Restantes']} dias")
-
-                    m_col1, m_col2 = st.columns(2)
-                    m_col1.metric("Última Entrada", ultima_entrada_str)
-                    m_col2.metric("Última Saída", ultima_saida_str)
+                cor_dias = "c-red" if lote_principal["Dias Restantes"] < 0 else ("c-yellow" if lote_principal["Dias Restantes"] <= 30 else "c-green")
+                st.markdown(f"""
+                <div class="vp-kpi-grid" style="grid-template-columns: 1fr 1fr; margin-top:6px;">
+                    <div class="vp-kpi-card">
+                        <div class="vp-kpi-label">Disponível</div>
+                        <div class="vp-kpi-value">{estoque_total_q} und.</div>
+                        <div class="vp-kpi-sub">Total em estoque</div>
+                    </div>
+                    <div class="vp-kpi-card">
+                        <div class="vp-kpi-label">Próx. Vencimento</div>
+                        <div class="vp-kpi-value {cor_dias}">{lote_principal['Validade']}</div>
+                        <div class="vp-kpi-sub">{lote_principal['Dias Restantes']} dias</div>
+                    </div>
+                    <div class="vp-kpi-card">
+                        <div class="vp-kpi-label">Última Entrada</div>
+                        <div class="vp-kpi-value" style="font-size:1.05rem;">{ultima_entrada_str}</div>
+                        <div class="vp-kpi-sub">Cadastro / Lote</div>
+                    </div>
+                    <div class="vp-kpi-card">
+                        <div class="vp-kpi-label">Última Saída</div>
+                        <div class="vp-kpi-value" style="font-size:1.05rem;">{ultima_saida_str}</div>
+                        <div class="vp-kpi-sub">Última baixa</div>
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
 
                 if len(lotes_ordenados) > 1:
                     st.caption(f"Lotes ativos deste produto ({len(lotes_ordenados)}):")
-                    df_lotes_q = pd.DataFrame(lotes_ordenados)[["Setor", "Status", "Lote", "Qtd", "Validade", "Dias Restantes"]]
-                    st.dataframe(df_lotes_q, use_container_width=True, hide_index=True)
+                    for lt in lotes_ordenados:
+                        st_lt = str(lt["Status"]).upper()
+                        if "VENCIDO" in st_lt:
+                            b_lt = '<span class="vp-badge-vencido">VENCIDO</span>'
+                        elif "URGENTE" in st_lt or "ATEN" in st_lt or "AVARIA" in st_lt:
+                            b_lt = f'<span class="vp-badge-alerta">{lt["Dias Restantes"]}d</span>'
+                        else:
+                            b_lt = '<span class="vp-badge-ok">OK</span>'
+
+                        st.markdown(f"""
+                        <div class="vp-card" style="padding:10px 12px; margin-bottom:8px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center;">
+                                <strong style="color:#F3F4F6; font-size:0.88rem;">Lote {lt['Lote']} • {lt['Qtd']} und.</strong>
+                                {b_lt}
+                            </div>
+                            <div style="color:#9CA3AF; font-size:0.76rem; margin-top:4px;">
+                                Setor: {lt['Setor']} • Val.: {lt['Validade']} ({lt['Dias Restantes']}d)
+                            </div>
+                        </div>
+                        """, unsafe_allow_html=True)
 
             with aba_q_baixa:
                 with st.container(border=True):
@@ -2842,7 +2902,6 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
             st.info(f"O código **{termo_limpo}** consta no catálogo como **{nome_catalogo_match}**, mas não há lotes ativos no estoque desta loja no momento.")
         else:
             st.warning(f"Nenhum produto encontrado no estoque desta loja para **'{termo_limpo}'**.")
-
 # --- 9. CADASTRO DE NOVO LOTE / IMPORTAÇÃO / REGISTRO DE AVARIA ---
 st.session_state.setdefault("scanner_ativo", False)
 st.session_state.setdefault("limpar_form_cadastro", False)
