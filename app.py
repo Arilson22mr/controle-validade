@@ -427,6 +427,49 @@ div[data-testid="stToast"] {
     color: #F3F4F6 !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35) !important;
 }
+/* Métricas nativas (st.metric) caso use em alguma aba ou no Super-Admin */
+div[data-testid="stMetric"] {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 14px !important;
+    padding: 12px 16px !important;
+    transition: border-color 0.18s ease, transform 0.18s ease !important;
+}
+div[data-testid="stMetric"]:hover {
+    border-color: rgba(124, 58, 237, 0.5) !important;
+    transform: translateY(-2px);
+}
+div[data-testid="stMetricLabel"] {
+    color: #9CA3AF !important;
+    font-size: 0.82rem !important;
+}
+div[data-testid="stMetricValue"] {
+    color: #F3F4F6 !important;
+    font-weight: 700 !important;
+}
+
+/* Subtítulos (st.subheader) e captions mais legíveis no tema escuro */
+.stMarkdown h2, .stMarkdown h3 {
+    color: #F9FAFB !important;
+    letter-spacing: -0.01em !important;
+}
+div[data-testid="stCaptionContainer"] {
+    color: #9CA3AF !important;
+}
+
+/* Links e cor de seleção de texto em roxo */
+a {
+    color: #A78BFA !important;
+    text-decoration: none !important;
+}
+a:hover {
+    color: #C4B5FD !important;
+    text-decoration: underline !important;
+}
+::selection {
+    background-color: rgba(124, 58, 237, 0.45) !important;
+    color: #FFFFFF !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
