@@ -560,6 +560,73 @@ button[data-testid="stSidebarCollapseButton"]:hover {
     margin: 4px 0 0 0;
     font-size: 0.82rem;
 }
+/* 1. Botões de formulário (Salvar Produto / Confirmar Baixa) em roxo */
+div[data-testid="stFormSubmitButton"] > button {
+    background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%) !important;
+    border: 1px solid #8B5CF6 !important;
+    color: #FFFFFF !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease !important;
+}
+div[data-testid="stFormSubmitButton"] > button:hover {
+    background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%) !important;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35) !important;
+}
+
+/* 2. Abas (Todos, Cadastro, Ronda PVPS, Dar Baixa) em roxo — remove o vermelho */
+button[data-baseweb="tab"] {
+    color: #9CA3AF !important;
+    font-weight: 600 !important;
+}
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #C4B5FD !important;
+}
+div[data-baseweb="tab-highlight"] {
+    background-color: #7C3AED !important;
+    height: 3px !important;
+    border-radius: 999px !important;
+}
+div[data-baseweb="tab-border"] {
+    background-color: #2A2F45 !important;
+}
+
+/* 3. Unifica fundo de Selectbox, Date Input e Number Input (+ / -) */
+div[data-baseweb="select"] > div,
+div[data-testid="stDateInput"] > div > div,
+div[data-testid="stNumberInput"] > div {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 10px !important;
+    color: #F3F4F6 !important;
+}
+div[data-testid="stNumberInput"] button {
+    background-color: #1E2235 !important;
+    color: #DDD6FE !important;
+    border-left: 1px solid #2A2F45 !important;
+}
+div[data-testid="stNumberInput"] button:hover {
+    background-color: rgba(124, 58, 237, 0.25) !important;
+    color: #FFFFFF !important;
+}
+
+/* 4. Caixa da câmera (st.camera_input) integrada ao tema escuro/roxo */
+div[data-testid="stCameraInput"] > div {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+}
+div[data-testid="stCameraInput"] button {
+    background-color: #1E2235 !important;
+    color: #DDD6FE !important;
+    border-top: 1px solid #2A2F45 !important;
+    font-weight: 600 !important;
+}
+div[data-testid="stCameraInput"] button:hover {
+    background-color: rgba(124, 58, 237, 0.28) !important;
+    color: #FFFFFF !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
