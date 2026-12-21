@@ -3550,7 +3550,6 @@ if dados_processados:
                     f'</div>'
                 )
 
-            cards_html.append("</div>")
             st.markdown("".join(cards_html), unsafe_allow_html=True)
 
             # Opção rápida: no celular mostra cards por padrão; no PC pode alternar para tabela se quiser
