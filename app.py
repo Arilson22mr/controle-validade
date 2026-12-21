@@ -186,6 +186,54 @@ div[data-baseweb="tab-border"] {
     padding: 6px 12px;
     border-radius: 999px;
 }
+/* Botões modernos no padrão roxo */
+.stButton > button {
+    background-color: #1E2235 !important;
+    color: #F3F4F6 !important;
+    border: 1px solid #374151 !important;
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+    transition: all 0.2s ease !important;
+}
+.stButton > button:hover {
+    border-color: #7C3AED !important;
+    color: #FFFFFF !important;
+    background-color: rgba(124, 58, 237, 0.22) !important;
+}
+/* Botão primário (destaque principal) */
+.stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #7C3AED 0%, #6D28D9 100%) !important;
+    border: 1px solid #8B5CF6 !important;
+    color: #FFFFFF !important;
+}
+.stButton > button[kind="primary"]:hover {
+    background: linear-gradient(135deg, #8B5CF6 0%, #7C3AED 100%) !important;
+    box-shadow: 0 4px 12px rgba(124, 58, 237, 0.35) !important;
+}
+
+/* Caixas de busca e filtros (inputs e selectbox) */
+.stTextInput input,
+div[data-baseweb="select"] > div {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 10px !important;
+    color: #F3F4F6 !important;
+}
+.stTextInput input:focus,
+div[data-baseweb="select"] > div:focus-within {
+    border-color: #7C3AED !important;
+    box-shadow: 0 0 0 1px #7C3AED !important;
+}
+
+/* Expanders (Consultor, Modo Ultrarrápido, Cadastrar Produto) */
+div[data-testid="stExpander"] {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 12px !important;
+}
+div[data-testid="stExpander"]:hover {
+    border-color: rgba(124, 58, 237, 0.45) !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
