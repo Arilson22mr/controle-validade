@@ -30,12 +30,108 @@ def gerar_token_sessao(modo: str, loja_id: str, usuario_id: str) -> str:
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
-# --- ESTILO VISUAL LIMPO (ESCONDE MENU TÉCNICO DO STREAMLIT) ---
+# --- ESTILO VISUAL LIMPO + RESPONSIVO PARA CELULAR ---
 st.markdown("""
     <style>
+        /* Esconde menu técnico do Streamlit */
         #MainMenu {visibility: hidden;}
         footer {visibility: hidden;}
         header {visibility: hidden;}
+
+        /* --- VISUAL GERAL (PC E CELULAR) --- */
+        div[data-testid="stMetric"] {
+            background-color: #181B29;
+            border: 1px solid #2A2F45;
+            border-radius: 12px;
+            padding: 12px 14px;
+        }
+
+        div.stButton > button {
+            border-radius: 12px;
+            font-weight: 600;
+        }
+
+        div.stButton > button[kind="primary"] {
+            background-color: #7C3AED;
+            border: none;
+            color: #FFFFFF;
+        }
+
+        /* --- VISUAL EXCLUSIVO PARA CELULAR (<= 768px) --- */
+        @media (max-width: 768px) {
+            .block-container {
+                padding-top: 0.9rem !important;
+                padding-left: 0.65rem !important;
+                padding-right: 0.65rem !important;
+                padding-bottom: 2.5rem !important;
+            }
+
+            div.stButton > button {
+                width: 100% !important;
+                min-height: 48px !important;
+                font-size: 0.95rem !important;
+                border-radius: 14px !important;
+            }
+
+            div[data-testid="stMetric"] {
+                padding: 10px 12px !important;
+                margin-bottom: 6px !important;
+            }
+
+            div[data-testid="stMetricValue"] {
+                font-size: 1.35rem !important;
+            }
+
+            div[data-testid="stMetricLabel"] {
+                font-size: 0.78rem !important;
+            }
+
+            input, select, textarea {
+                font-size: 16px !important;
+            }
+
+            button[data-baseweb="tab"] {
+                padding-left: 8px !important;
+                padding-right: 8px !important;
+                font-size: 0.85rem !important;
+            }
+        }
+
+        /* --- CLASSES DO SEMÁFORO DE VALIDADE --- */
+        .vp-card {
+            background: #181B29;
+            border: 1px solid #2A2F45;
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+        }
+        .vp-badge-vencido {
+            background: rgba(239, 68, 68, 0.16);
+            color: #F87171;
+            border: 1px solid #EF4444;
+            border-radius: 8px;
+            padding: 2px 8px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+        .vp-badge-alerta {
+            background: rgba(245, 158, 11, 0.16);
+            color: #FBBF24;
+            border: 1px solid #F59E0B;
+            border-radius: 8px;
+            padding: 2px 8px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+        .vp-badge-ok {
+            background: rgba(34, 197, 94, 0.16);
+            color: #4ADE80;
+            border: 1px solid #22C55E;
+            border-radius: 8px;
+            padding: 2px 8px;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
     </style>
 """, unsafe_allow_html=True)
 
