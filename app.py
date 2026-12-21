@@ -470,6 +470,35 @@ a:hover {
     background-color: rgba(124, 58, 237, 0.45) !important;
     color: #FFFFFF !important;
 }
+/* Formulários (st.form) e containers com borda no padrão escuro */
+div[data-testid="stForm"],
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    background-color: #141724 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 14px !important;
+    padding: 14px !important;
+}
+
+/* Rótulos (labels) dos campos mais nítidos e organizados */
+label[data-testid="stWidgetLabel"] p {
+    color: #D1D5DB !important;
+    font-size: 0.85rem !important;
+    font-weight: 600 !important;
+}
+
+/* Botão de abrir/fechar a barra lateral (setinha no topo esquerdo) */
+button[data-testid="collapsedControl"],
+button[data-testid="stSidebarCollapseButton"] {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 10px !important;
+    color: #DDD6FE !important;
+}
+button[data-testid="collapsedControl"]:hover,
+button[data-testid="stSidebarCollapseButton"]:hover {
+    border-color: #7C3AED !important;
+    background-color: rgba(124, 58, 237, 0.22) !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
