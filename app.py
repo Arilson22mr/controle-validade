@@ -3608,8 +3608,6 @@ if dados_processados:
                 </div>
                 """)
 
-        st.markdown("".join(cards_html), unsafe_allow_html=True)
-
     # --- ABAS HORIZONTAIS POR SEÇÃO DO MERCADO ---
     df_base_tabs = df_filtrado.rename(columns={"Info_Conferencia": "Ronda Hoje"})
     contagem_setores = df_base_tabs["Setor"].value_counts()
