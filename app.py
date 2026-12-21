@@ -326,6 +326,39 @@ div[data-testid="stDialog"] > div > div {
     border: 1px solid #2A2F45 !important;
     border-radius: 16px !important;
 }
+/* Campos de número, data e texto longo no padrão escuro/roxo */
+.stNumberInput input,
+.stDateInput input,
+.stTextArea textarea {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 10px !important;
+    color: #F3F4F6 !important;
+}
+.stNumberInput input:focus,
+.stDateInput input:focus,
+.stTextArea textarea:focus {
+    border-color: #7C3AED !important;
+    box-shadow: 0 0 0 1px #7C3AED !important;
+}
+
+/* Efeito sutil ao passar o mouse nos cards de produto */
+.vp-card {
+    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+.vp-card:hover {
+    transform: translateY(-1px);
+    border-color: rgba(124, 58, 237, 0.45) !important;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+
+/* Barra de progresso e spinner em roxo */
+div[data-testid="stProgress"] > div > div > div > div {
+    background: linear-gradient(90deg, #7C3AED 0%, #A78BFA 100%) !important;
+}
+div[data-testid="stSpinner"] > div > i {
+    border-top-color: #7C3AED !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
