@@ -359,6 +359,38 @@ div[data-testid="stProgress"] > div > div > div > div {
 div[data-testid="stSpinner"] > div > i {
     border-top-color: #7C3AED !important;
 }
+/* Menus dropdown abertos (lista do selectbox / multiselect) */
+ul[data-baseweb="menu"],
+div[data-baseweb="popover"] > div {
+    background-color: #181B29 !important;
+    border: 1px solid #2A2F45 !important;
+    border-radius: 10px !important;
+    color: #F3F4F6 !important;
+}
+li[role="option"] {
+    color: #D1D5DB !important;
+}
+li[role="option"]:hover,
+li[role="option"][aria-selected="true"] {
+    background-color: rgba(124, 58, 237, 0.25) !important;
+    color: #FFFFFF !important;
+}
+
+/* Tags selecionadas no multiselect (pílulas roxas) */
+span[data-baseweb="tag"] {
+    background-color: rgba(124, 58, 237, 0.22) !important;
+    border: 1px solid rgba(167, 139, 250, 0.45) !important;
+    color: #DDD6FE !important;
+    border-radius: 8px !important;
+}
+
+/* Radio buttons e Checkboxes em roxo */
+div[data-baseweb="radio"] div[aria-checked="true"] > div:first-child {
+    border-color: #7C3AED !important;
+}
+div[data-baseweb="radio"] div[aria-checked="true"] > div:first-child > div {
+    background-color: #7C3AED !important;
+}
     </style>
 """, unsafe_allow_html=True)
 
