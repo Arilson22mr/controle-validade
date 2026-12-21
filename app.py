@@ -304,16 +304,22 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
             }}
 
             function iniciarScanner() {{
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {{
+                    statusEl.style.color = "#F87171";
+                    statusEl.innerText = "⚠️ O navegador bloqueou a câmera dentro deste quadro (verifique HTTPS e permissões).";
+                    return;
+                }}
+
                 if (typeof Html5Qrcode === "undefined") {{
                     statusEl.style.color = "#F87171";
-                    statusEl.innerText = "⚠️ Não foi possível carregar o leitor (verifique a internet).";
+                    statusEl.innerText = "⚠️ Biblioteca da câmera não carregou. Recarregue a página.";
                     return;
                 }}
 
                 const html5QrCode = new Html5Qrcode("{widget_id}");
                 const config = {{
-                    fps: 15,
-                    qrbox: {{ width: 260, height: 120 }},
+                    fps: 10,
+                    qrbox: {{ width: 240, height: 110 }},
                     aspectRatio: 1.5,
                     formatsToSupport: [
                         Html5QrcodeSupportedFormats.EAN_13,
@@ -353,11 +359,7 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
                     }});
             }}
 
-            if (document.readyState === "loading") {{
-                document.addEventListener("DOMContentLoaded", iniciarScanner);
-            }} else {{
-                setTimeout(iniciarScanner, 250);
-            }}
+            setTimeout(iniciarScanner, 400);
         }})();
     </script>
     """
