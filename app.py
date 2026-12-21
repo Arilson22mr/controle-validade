@@ -3121,22 +3121,31 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
 with st.expander(titulo_expander, expanded=expandir_cadastro):
     if PODE_IMPORTAR_LOTE:
         aba_unit, aba_avaria_perda, aba_lote = st.tabs([
-            "📷 Cadastro Unitário / Avaria p/ Promoção",
-            "⚠️ Registrar Avaria (Perda Direta)",
-            "📥 Importar Nota Fiscal (XML) ou Planilha",
+            "📷 Cadastro",
+            "⚠️ Avaria (Perda)",
+            "📥 Importar XML / PDV",
         ])
     else:
         aba_unit, aba_avaria_perda = st.tabs([
-            "📷 Cadastro Unitário / Avaria p/ Promoção",
-            "⚠️ Registrar Avaria (Perda Direta)",
+            "📷 Cadastro",
+            "⚠️ Avaria (Perda)",
         ])
         aba_lote = None
 
     with aba_unit:
+        st.markdown("""
+        <div class="vp-card" style="padding:10px 12px; margin-bottom:10px;">
+            <strong style="color:#F3F4F6; font-size:0.92rem;">Cadastro Unitário / Avaria p/ Promoção</strong>
+            <div style="color:#9CA3AF; font-size:0.78rem; margin-top:2px;">
+                Bipe o EAN com a câmera ou leitor USB e preencha quantidade e validade.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
         col_ean_usb, col_cam_btn = st.columns([2.2, 1.8])
         with col_ean_usb:
             ean = st.text_input(
-                "📟 Código de Barras / EAN (Leitor ao vivo, USB ou digite):",
+                "📟 Código de Barras / EAN:",
                 placeholder="Bipe aqui ou abra o leitor ao vivo...",
                 key="cad_ean",
                 on_change=on_ean_digitado_ou_bipado,
@@ -3145,7 +3154,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
         with col_cam_btn:
             st.write("")
             st.write("")
-            label_cam = "⏹️ Fechar Leitor ao Vivo" if st.session_state["scanner_ativo"] else "📷 Abrir Leitor ao Vivo"
+            label_cam = "⏹️ Fechar Leitor" if st.session_state["scanner_ativo"] else "📷 Abrir Leitor ao Vivo"
             if st.button(label_cam, use_container_width=True, type="secondary" if st.session_state["scanner_ativo"] else "primary"):
                 st.session_state["scanner_ativo"] = not st.session_state["scanner_ativo"]
                 st.rerun()
@@ -3155,17 +3164,21 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
         with st.form("form_cadastro", clear_on_submit=False):
             if PODE_VER_CUSTOS:
-                c1, c2, c3, c4, c5, c6 = st.columns([3.2, 1.5, 1, 1.4, 1.4, 1.8])
+                c1, c2 = st.columns([2.6, 1.4])
                 nome = c1.text_input("Nome do Produto *", key="cad_nome")
                 lote = c2.text_input("Lote (opcional)", key="cad_lote")
+
+                c3, c4, c5, c6 = st.columns([1.0, 1.3, 1.3, 1.6])
                 qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
                 preco_custo = c4.number_input("Custo (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_custo")
                 preco_venda = c5.number_input("Venda (R$)", min_value=0.0, step=0.50, format="%.2f", key="cad_venda")
                 validade = c6.date_input("Validade *", value=date.today())
             else:
-                c1, c2, c3, c4 = st.columns([3.6, 1.8, 1.2, 2])
+                c1, c2 = st.columns([2.6, 1.4])
                 nome = c1.text_input("Nome do Produto *", key="cad_nome")
                 lote = c2.text_input("Lote (opcional)", key="cad_lote")
+
+                c3, c4 = st.columns([1.2, 2.0])
                 qtd = c3.number_input("Qtd *", min_value=1, value=1, step=1)
                 validade = c4.date_input("Validade *", value=date.today())
                 preco_custo = st.session_state.get("cad_custo", 0.0)
@@ -3174,17 +3187,17 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
             s_col1, s_col2 = st.columns([2, 2])
             cad_setor_sel = s_col1.selectbox("📍 Setor / Corredor *", SETORES_PADRAO, key="cad_setor_sel")
             cad_setor_custom = s_col2.text_input(
-                "Nome do corredor personalizado (se escolheu 'Outro'):",
+                "Corredor personalizado (se 'Outro'):",
                 placeholder="Ex: Corredor 4 - Laticínios",
                 key="cad_setor_custom",
             )
 
             eh_avariado_cad = st.checkbox(
-                "📦 Produto Avariado (embalagem amassada/danificada — ativar desconto e etiqueta de promoção imediatamente)",
+                "📦 Produto Avariado (ativar desconto e etiqueta de promoção imediatamente)",
                 key="cad_avariado",
             )
 
-            if st.form_submit_button("💾 Salvar Produto", type="primary"):
+            if st.form_submit_button("💾 Salvar Produto", type="primary", use_container_width=True):
                 if nome.strip():
                     setor_final_cad = resolver_setor_escolhido(cad_setor_sel, cad_setor_custom)
                     adicionar_produto(
@@ -3205,11 +3218,19 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                     st.error("Preencha o nome do produto.")
 
     with aba_avaria_perda:
-        st.caption("Use esta aba para registrar **perdas imediatas por avaria** (pacote rasgado, lata estufada, produto vazando ou quebrado na loja que não pode ir para venda).")
+        st.markdown("""
+        <div class="vp-card" style="padding:10px 12px; margin-bottom:10px; border-color:#7F1D1D;">
+            <strong style="color:#F87171; font-size:0.92rem;">⚠️ Perda Direta por Avaria</strong>
+            <div style="color:#9CA3AF; font-size:0.78rem; margin-top:2px;">
+                Pacote rasgado, lata estufada, produto vazando ou quebrado que não pode ir para venda.
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
         col_av1, col_av2 = st.columns([2.2, 1.8])
         with col_av1:
             av_ean = st.text_input(
-                "📟 Código de Barras / EAN do item avariado (opcional):",
+                "📟 EAN do item avariado (opcional):",
                 placeholder="Bipe o item avariado aqui...",
                 key="av_ean",
                 on_change=on_avaria_ean_bipado,
@@ -3217,7 +3238,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
         with col_av2:
             st.write("")
             st.write("")
-            lbl_cam_av = "⏹️ Fechar Câmera Avaria" if st.session_state["scanner_avaria_ativo"] else "📷 Bipar Item Avariado"
+            lbl_cam_av = "⏹️ Fechar Câmera" if st.session_state["scanner_avaria_ativo"] else "📷 Bipar Item Avariado"
             if st.button(lbl_cam_av, key="btn_cam_avaria", use_container_width=True, type="secondary" if st.session_state["scanner_avaria_ativo"] else "primary"):
                 st.session_state["scanner_avaria_ativo"] = not st.session_state["scanner_avaria_ativo"]
                 st.rerun()
@@ -3227,7 +3248,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
         opcoes_lotes_avaria = {"➕ Lançamento avulso (não descontar de lote cadastrado)": None}
         for row_av in dados_processados:
-            lbl_lote_av = f"📦 Descontar do estoque: [{row_av['Setor']}] {row_av['Produto']} (Lote: {row_av['Lote']} | Disp: {row_av['Qtd']} un.)"
+            lbl_lote_av = f"📦 Descontar: [{row_av['Setor']}] {row_av['Produto']} (Lote: {row_av['Lote']} | Disp: {row_av['Qtd']} un.)"
             opcoes_lotes_avaria[lbl_lote_av] = row_av
 
         lote_vinculado_lbl = st.selectbox(
@@ -3239,7 +3260,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
         with st.form("form_registro_avaria_direta"):
             if lote_vinculado_obj is not None:
-                av_c1, av_c2, av_c3 = st.columns([1.2, 2.2, 2.6])
+                av_c1, av_c2 = st.columns([1.2, 2.8])
                 av_qtd = av_c1.number_input(
                     "Qtd avariada *",
                     min_value=1,
@@ -3257,14 +3278,15 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                         "Outro dano físico",
                     ],
                 )
-                av_obs = av_c3.text_input("Observação (opcional)", placeholder="Ex: Caiu na reposição do corredor 3")
+                av_obs = st.text_input("Observação (opcional)", placeholder="Ex: Caiu na reposição do corredor 3")
                 av_nome_final = lote_vinculado_obj["Produto"]
                 av_custo_final = float(lote_vinculado_obj["Custo Unit. (R$)"])
             else:
                 if PODE_VER_CUSTOS:
-                    av_c1, av_c2, av_c3, av_c4 = st.columns([2.8, 1.0, 1.4, 2.0])
+                    av_c1, av_c2 = st.columns([2.8, 1.2])
                     av_nome_final = av_c1.text_input("Nome do Produto Avariado *", key="av_nome")
                     av_qtd = av_c2.number_input("Qtd *", min_value=1, value=1, step=1)
+                    av_c3, av_c4 = st.columns([1.4, 2.6])
                     av_custo_final = av_c3.number_input("Custo Unit. (R$)", min_value=0.0, step=0.50, format="%.2f", key="av_custo")
                     av_tipo = av_c4.selectbox(
                         "Tipo de avaria *",
@@ -3277,10 +3299,10 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                         ],
                     )
                 else:
-                    av_c1, av_c2, av_c3 = st.columns([3.2, 1.2, 2.4])
+                    av_c1, av_c2 = st.columns([2.8, 1.2])
                     av_nome_final = av_c1.text_input("Nome do Produto Avariado *", key="av_nome")
                     av_qtd = av_c2.number_input("Qtd *", min_value=1, value=1, step=1)
-                    av_tipo = av_c3.selectbox(
+                    av_tipo = st.selectbox(
                         "Tipo de avaria *",
                         [
                             "Embalagem rasgada / furada",
@@ -3293,7 +3315,7 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                     av_custo_final = st.session_state.get("av_custo", 0.0)
                 av_obs = st.text_input("Observação (opcional)", placeholder="Ex: Pacote de arroz furado na gôndola")
 
-            if st.form_submit_button("⚠️ Registrar Perda por Avaria", type="primary"):
+            if st.form_submit_button("⚠️ Registrar Perda por Avaria", type="primary", use_container_width=True):
                 if str(av_nome_final or "").strip():
                     registrar_avaria_perda_direta(
                         nome=av_nome_final,
@@ -3312,14 +3334,20 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
 
     if aba_lote is not None:
         with aba_lote:
-            st.caption("Envie o arquivo **XML da Nota Fiscal (NF-e)** do fornecedor ou uma planilha (**CSV / Excel**). Escolha o **Setor** e preencha as datas de validade na tabela.")
+            st.markdown("""
+            <div class="vp-card" style="padding:10px 12px; margin-bottom:10px;">
+                <strong style="color:#F3F4F6; font-size:0.92rem;">📥 Importar Nota Fiscal (XML) ou Planilha</strong>
+                <div style="color:#9CA3AF; font-size:0.78rem; margin-top:2px;">
+                    Envie o XML da NF-e ou planilha (CSV / Excel), ajuste Setor e Validade e importe de uma vez.
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
+
             arquivo_import = st.file_uploader(
                 "Selecione o XML da NF-e ou Planilha:",
                 type=["xml", "csv", "xlsx"],
                 key="uploader_nfe"
             )
-
-        
 
             if arquivo_import is not None:
                 try:
@@ -3363,39 +3391,39 @@ with st.expander(titulo_expander, expanded=expandir_cadastro):
                 except Exception as erro_xml:
                     st.error(f"Erro ao ler o arquivo: {erro_xml}")
 
-        st.divider()
-        with st.expander("🧾 Abater Vendas do PDV (CSV / Excel) — Baixa Automática PVPS"):
-            st.caption(
-                "Suba o relatório simples de vendas do caixa com colunas **EAN** (ou **Produto**) e **Qtd**. "
-                "O sistema desconta primeiro dos lotes com vencimento mais próximo."
-            )
-            arq_pdv = st.file_uploader(
-                "Planilha de vendas do PDV:",
-                type=["csv", "xlsx"],
-                key="uploader_vendas_pdv",
-            )
-            if arq_pdv is not None:
-                df_pdv = ler_vendas_pdv(arq_pdv)
-                if df_pdv.empty:
-                    st.warning("Não encontrei colunas de EAN/Produto e Quantidade nesta planilha.")
-                else:
-                    st.dataframe(df_pdv, use_container_width=True, hide_index=True)
-                    if st.button(
+            st.divider()
+            with st.expander("🧾 Abater Vendas do PDV (CSV / Excel) — Baixa Automática PVPS"):
+                st.caption(
+                    "Suba o relatório simples de vendas do caixa com colunas **EAN** (ou **Produto**) e **Qtd**. "
+                    "O sistema desconta primeiro dos lotes com vencimento mais próximo."
+                )
+                arq_pdv = st.file_uploader(
+                    "Planilha de vendas do PDV:",
+                    type=["csv", "xlsx"],
+                    key="uploader_vendas_pdv",
+                )
+                if arq_pdv is not None:
+                    df_pdv = ler_vendas_pdv(arq_pdv)
+                    if df_pdv.empty:
+                        st.warning("Não encontrei colunas de EAN/Produto e Quantidade nesta planilha.")
+                    else:
+                        st.dataframe(df_pdv, use_container_width=True, hide_index=True)
+                        if st.button(
                             f"⚡ Abater {int(df_pdv['Qtd_Vendida'].sum())} un. no Estoque (PVPS)",
                             type="primary",
                             use_container_width=True,
                             key="btn_exec_abate_pdv",
-                    ):
-                        itens_ok, qtd_ok, faltaram = abater_vendas_pdv_pvps(
-                            df_pdv.to_dict(orient="records"),
-                            dados_processados,
-                        )
-                        st.success(f"✅ {qtd_ok} unidade(s) abatida(s) em {itens_ok} produto(s)!")
-                        if faltaram:
-                            st.info(
-                                "Não encontrados no estoque ativo: " + ", ".join(str(x) for x in faltaram[:8]))
-                        st.rerun()
-
+                        ):
+                            itens_ok, qtd_ok, faltaram = abater_vendas_pdv_pvps(
+                                df_pdv.to_dict(orient="records"),
+                                dados_processados,
+                            )
+                            st.success(f"✅ {qtd_ok} unidade(s) abatida(s) em {itens_ok} produto(s)!")
+                            if faltaram:
+                                st.info(
+                                    "Não encontrados no estoque ativo: " + ", ".join(str(x) for x in faltaram[:8])
+                                )
+                            st.rerun()
 # --- 10. TABELA PRINCIPAL, ETIQUETAS EM PDF A4 E OPERAÇÕES ---
 if dados_processados:
     df = pd.DataFrame(dados_processados).sort_values(by="Dias Restantes")
