@@ -147,6 +147,45 @@ div[data-baseweb="tab-highlight"] {
 div[data-baseweb="tab-border"] {
     background-color: #2A2F45 !important;
 }
+/* Cabeçalho / Hero compacto */
+.vp-header {
+    background: linear-gradient(135deg, rgba(124, 58, 237, 0.18) 0%, rgba(17, 24, 39, 0.92) 55%, rgba(15, 23, 42, 0.98) 100%);
+    border: 1px solid rgba(124, 58, 237, 0.35);
+    border-left: 4px solid #7C3AED;
+    border-radius: 14px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.vp-header-title {
+    color: #F9FAFB;
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    line-height: 1.2;
+}
+.vp-header-title span {
+    color: #A78BFA;
+}
+.vp-header-sub {
+    color: #9CA3AF;
+    font-size: 0.85rem;
+    margin: 4px 0 0 0;
+}
+.vp-header-badge {
+    background: rgba(124, 58, 237, 0.18);
+    border: 1px solid rgba(167, 139, 250, 0.4);
+    color: #DDD6FE;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 999px;
+}
     </style>
 """, unsafe_allow_html=True)
 
@@ -709,8 +748,18 @@ def verificar_login():
 
     col_esq, col_centro, col_dir = st.columns([1, 2.2, 1])
     with col_centro:
-        st.title("📅 ValidadePro")
-        st.subheader("Acesso ao Sistema")
+        st.markdown(
+            """
+            <div class="vp-header" translate="no">
+                <div>
+                    <h1 class="vp-header-title">Validade<span>Pro</span></h1>
+                    <p class="vp-header-sub">Acesso ao Sistema</p>
+                </div>
+                <div class="vp-header-badge">● Sistema Online</div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
         aba_loja, aba_rede, aba_sa = st.tabs([
             "🏪 Acesso Loja / Equipe",
             "🏢 Painel Matriz / Rede",
@@ -810,8 +859,18 @@ def _executar_update_com_fallback_saas(tabela, reg_id, dados_completos, campos_o
 
 def renderizar_painel_super_admin(sessao):
     col_t, col_s = st.columns([5, 1])
-    col_t.title("👑 ValidadePro — Gestão SaaS & Assinaturas")
-    col_t.caption("Painel Super-Admin • Controle de Lojas, Redes, Mensalidades (MRR) e Bloqueios Automáticos")
+    col_t.markdown(
+        """
+        <div class="vp-header" translate="no">
+            <div>
+                <h1 class="vp-header-title">Validade<span>Pro</span> — Gestão SaaS</h1>
+                <p class="vp-header-sub">Painel Super-Admin • Controle de Lojas, Redes, Mensalidades (MRR) e Bloqueios Automáticos</p>
+            </div>
+            <div class="vp-header-badge">👑 Super-Admin</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if col_s.button("Sair 🔒", use_container_width=True):
         st.session_state["sessao_vp"] = None
@@ -2494,6 +2553,19 @@ perda_descarte_total = sum(
     float(l.get("valor_total") or 0)
     for l in logs_auditoria
     if l.get("acao") == "BAIXA" and ("Perda" in str(l.get("motivo") or "") or "Avaria" in str(l.get("motivo") or ""))
+)
+# --- CABEÇALHO MODERNO ---
+st.markdown(
+    """
+    <div class="vp-header" translate="no">
+        <div>
+            <h1 class="vp-header-title">Validade<span>Pro</span></h1>
+            <p class="vp-header-sub">Painel de controle de vencimentos e ação rápida</p>
+        </div>
+        <div class="vp-header-badge">● Sistema Online</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
 
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
