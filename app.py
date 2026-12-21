@@ -1445,7 +1445,7 @@ if sessao_atual["tipo"] == "rede":
 loja = sessao_atual["loja"]
 usuario = sessao_atual["usuario"]
 LOJA_ID = loja["id"]
-CARGO = usuario["cargo"]
+CARGO = usuario.get("cargo", "Admin")
 
 PODE_VER_CUSTOS = CARGO in ("admin", "gerente")
 PODE_IMPORTAR_LOTE = CARGO in ("admin", "gerente")
