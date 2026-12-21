@@ -266,6 +266,41 @@ div[data-testid="stAlert"] {
     border-width: 1px !important;
     border-left-width: 4px !important;
 }
+/* Switch / Toggle (ex: Ver em modo tabela) no tom roxo */
+div[data-baseweb="checkbox"] input:checked + div {
+    background-color: #7C3AED !important;
+    border-color: #7C3AED !important;
+}
+
+/* Tabelas / Planilhas com borda arredondada e visual integrado */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #2A2F45 !important;
+    border-radius: 12px !important;
+    overflow: hidden !important;
+}
+
+/* Divisórias (st.divider) mais sutis */
+hr {
+    border-color: #2A2F45 !important;
+    margin: 14px 0 !important;
+}
+
+/* Ajuste fino de espaço no celular: aproveita melhor a tela */
+@media (max-width: 768px) {
+    .block-container {
+        padding-top: 1rem !important;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        padding-bottom: 2rem !important;
+    }
+    .vp-header {
+        padding: 12px 14px !important;
+        border-radius: 12px !important;
+    }
+    .vp-header-title {
+        font-size: 1.25rem !important;
+    }
+}
     </style>
 """, unsafe_allow_html=True)
 
