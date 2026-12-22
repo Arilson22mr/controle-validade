@@ -3669,7 +3669,7 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
             st.rerun()
 
 with st.expander(titulo_expander, expanded=expandir_cadastro):
-    if PODE_IMPORTAR_LOTE:
+    if True:  # antes era: if PODE_IMPORTAR_LOTE:
         aba_unit, aba_avaria_perda, aba_lote = st.tabs([
             "📷 Cadastro",
             "⚠️ Avaria (Perda)",
