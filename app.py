@@ -4100,6 +4100,7 @@ if dados_processados:
                     f'</div>'
                 )
 
+            cards_html.append("</div>")
             st.markdown("".join(cards_html), unsafe_allow_html=True)
 
     # --- ABAS HORIZONTAIS POR SEÇÃO DO MERCADO ---
