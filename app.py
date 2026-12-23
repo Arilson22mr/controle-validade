@@ -2069,6 +2069,101 @@ def renderizar_painel_rede(sessao):
     else:
         st.success("Nenhum produto vencido, avariado ou crítico (≤ 30 dias) nas filiais selecionadas!")
 
+    st.divider()
+    st.subheader("🔄 Alertas de Transferência entre Lojas (Estoque Parado)")
+    st.caption(
+        "Produtos críticos (≤ 30 dias ou avariados) presentes em **2+ lojas** ou com **maior risco financeiro** na rede para remanejamento antes de virar desconto ou perda."
+    )
+
+    if linhas_criticas_rede:
+        df_crit_transf = pd.DataFrame(linhas_criticas_rede)
+        df_crit_transf["Produto_Key"] = df_crit_transf["Produto"].astype(str).str.strip().str.upper()
+
+        agrupado_transf = (
+            df_crit_transf.groupby("Produto_Key", as_index=False)
+            .agg(
+                Produto=("Produto", "first"),
+                Qtd_Lojas=("Filial", "nunique"),
+                Lojas=("Filial", lambda s: ", ".join(sorted(set(s)))),
+                Qtd_Total=("Qtd", "sum"),
+                Risco_Total=("Total Risco (R$)", "sum"),
+                Menor_Prazo=("Dias Restantes", "min"),
+            )
+        )
+
+        # Prioriza produtos em 2+ lojas e, depois, os de maior risco financeiro
+        df_em_multiplas = agrupado_transf[agrupado_transf["Qtd_Lojas"] >= 2].sort_values(
+            by=["Qtd_Lojas", "Risco_Total"], ascending=[False, False]
+        )
+        df_maior_risco = agrupado_transf.sort_values(
+            by=["Risco_Total", "Menor_Prazo"], ascending=[False, True]
+        ).head(5)
+
+        c_t1, c_t2 = st.columns(2)
+
+        with c_t1:
+            st.markdown(
+                f"""
+                    <div style="background:rgba(245,158,11,0.12); border:1px solid #F59E0B; border-left:5px solid #F59E0B;
+                                border-radius:10px; padding:12px 16px; margin-bottom:10px;">
+                        <div style="color:#F59E0B; font-size:0.78rem; font-weight:700; text-transform:uppercase;">
+                            🏬 Críticos em 2+ Lojas
+                        </div>
+                        <div style="color:#F9FAFB; font-size:1.35rem; font-weight:800; margin-top:2px;">
+                            {len(df_em_multiplas)} produto(s)
+                        </div>
+                        <div style="color:#D1D5DB; font-size:0.82rem; margin-top:2px;">
+                            Oportunidade de consolidar ou remanejar entre filiais
+                        </div>
+                    </div>
+                    """,
+                unsafe_allow_html=True,
+            )
+
+        with c_t2:
+            top_risco_val = float(df_maior_risco["Risco_Total"].iloc[0]) if not df_maior_risco.empty else 0.0
+            top_risco_nome = str(df_maior_risco["Produto"].iloc[0]) if not df_maior_risco.empty else "—"
+            st.markdown(
+                f"""
+                    <div style="background:rgba(124,58,237,0.12); border:1px solid #7C3AED; border-left:5px solid #7C3AED;
+                                border-radius:10px; padding:12px 16px; margin-bottom:10px;">
+                        <div style="color:#A78BFA; font-size:0.78rem; font-weight:700; text-transform:uppercase;">
+                            🔥 Maior Risco Individual na Rede
+                        </div>
+                        <div style="color:#F9FAFB; font-size:1.05rem; font-weight:800; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                            {top_risco_nome}
+                        </div>
+                        <div style="color:#D1D5DB; font-size:0.82rem; margin-top:2px;">
+                            Risco total: <b>R$ {top_risco_val:,.2f}</b>
+                        </div>
+                    </div>
+                    """,
+                unsafe_allow_html=True,
+            )
+
+        df_exibir_transf = (df_em_multiplas if not df_em_multiplas.empty else df_maior_risco)[
+            ["Produto", "Qtd_Lojas", "Lojas", "Qtd_Total", "Risco_Total", "Menor_Prazo"]
+        ].rename(
+            columns={
+                "Qtd_Lojas": "Nº Lojas",
+                "Lojas": "Filiais com o Item",
+                "Qtd_Total": "Qtd Total",
+                "Risco_Total": "Risco (R$)",
+                "Menor_Prazo": "Menor Prazo (d)",
+            }
+        )
+
+        st.dataframe(
+            df_exibir_transf,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Risco (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
+            },
+        )
+    else:
+        st.success("Nenhum produto crítico para transferência entre lojas no momento!")
+
 if sessao_atual["tipo"] == "rede":
     renderizar_painel_rede(sessao_atual)
     st.stop()
