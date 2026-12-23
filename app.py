@@ -2036,6 +2036,81 @@ def renderizar_painel_rede(sessao):
         },
     )
 
+    st.divider()
+    st.subheader("📊 Comparativo Gráfico entre Filiais — Prejuízo Evitado vs. Perda")
+    st.caption(
+        "Bata o olho para identificar quais unidades estão recuperando mais em promoção e quais estão com a barra de perda mais alta.")
+
+    if not df_rank.empty:
+        import altair as alt
+
+        df_comp_filiais = df_rank[["Filial", "Prejuízo Evitado (R$)", "Perda Descarte (R$)"]].copy()
+        df_comp_long = df_comp_filiais.melt(
+            id_vars=["Filial"],
+            value_vars=["Prejuízo Evitado (R$)", "Perda Descarte (R$)"],
+            var_name="Tipo",
+            value_name="Valor",
+        )
+        df_comp_long["Tipo"] = df_comp_long["Tipo"].replace({
+            "Prejuízo Evitado (R$)": "Prejuízo Evitado",
+            "Perda Descarte (R$)": "Perda / Avaria",
+        })
+        df_comp_long["Valor_Txt"] = df_comp_long["Valor"].apply(
+            lambda v: f"R$ {v:,.0f}".replace(",", ".") if v > 0 else ""
+        )
+
+        if df_comp_long["Valor"].sum() > 0:
+            escala_filiais = alt.Scale(
+                domain=["Prejuízo Evitado", "Perda / Avaria"],
+                range=["#10B981", "#EF4444"],
+            )
+
+            barras_filiais = (
+                alt.Chart(df_comp_long)
+                .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=36)
+                .encode(
+                    x=alt.X("Filial:N", title=None, axis=alt.Axis(labelAngle=0, labelColor="#D1D5DB")),
+                    xOffset="Tipo:N",
+                    y=alt.Y(
+                        "Valor:Q",
+                        title=None,
+                        axis=alt.Axis(format="$,.0f", labelColor="#9CA3AF", gridColor="#2A2F45"),
+                    ),
+                    color=alt.Color(
+                        "Tipo:N",
+                        scale=escala_filiais,
+                        legend=alt.Legend(title=None, orient="bottom", labelColor="#E5E7EB"),
+                    ),
+                    tooltip=[
+                        alt.Tooltip("Filial:N", title="Filial"),
+                        alt.Tooltip("Tipo:N", title="Categoria"),
+                        alt.Tooltip("Valor:Q", title="Valor (R$)", format=",.2f"),
+                    ],
+                )
+            )
+
+            textos_filiais = (
+                alt.Chart(df_comp_long)
+                .mark_text(dy=-8, fontSize=11, fontWeight="bold", color="#F9FAFB")
+                .encode(
+                    x=alt.X("Filial:N"),
+                    xOffset="Tipo:N",
+                    y=alt.Y("Valor:Q"),
+                    text="Valor_Txt:N",
+                )
+            )
+
+            chart_filiais = (
+                (barras_filiais + textos_filiais)
+                .properties(height=320)
+                .configure_view(strokeOpacity=0)
+                .configure(background="transparent")
+            )
+            st.altair_chart(chart_filiais, use_container_width=True)
+        else:
+            st.info(
+                "Ainda não há baixas registradas (promoção ou perda) nas filiais para exibir o gráfico comparativo.")
+    
     with st.expander("🔑 Acessar Operação de uma Filial Específica"):
         col_f1, col_f2 = st.columns([3, 1])
         mapa_filiais_obj = {f"{f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})": f for f in filiais}
