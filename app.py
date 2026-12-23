@@ -4649,24 +4649,118 @@ if nomes_abas:
 
                 st.divider()
 
-                st.markdown("**📅 Evolução Mensal (Prejuízo Evitado vs. Perdas e Avarias)**")
-                baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
-                if not baixas_todas.empty:
-                    baixas_todas["Prejuízo Evitado (R$)"] = baixas_todas.apply(
-                        lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
-                    )
-                    baixas_todas["Perda / Avaria (R$)"] = baixas_todas.apply(
-                        lambda r: r["valor_total"] if ("Perda" in str(r.get("motivo") or "") or "Avaria" in str(r.get("motivo") or "")) else 0.0, axis=1
-                    )
-                    df_evolucao = (
-                        baixas_todas.groupby("Mes_Ano", as_index=True)[["Prejuízo Evitado (R$)", "Perda / Avaria (R$)"]]
-                        .sum()
-                        .sort_index()
-                    )
-                    df_evolucao.index = [f"{idx[5:7]}/{idx[0:4]}" for idx in df_evolucao.index]
-                    st.bar_chart(df_evolucao, color=["#10B981", "#EF4444"])
-                else:
-                    st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
+                import altair as alt
+
+                col_g1, col_g2 = st.columns([2.2, 1.3])
+
+                with col_g1:
+                    st.markdown("**📅 Evolução Mensal (Lado a Lado)**")
+                    baixas_todas = df_rel[df_rel["acao"] == "BAIXA"].copy()
+                    if not baixas_todas.empty:
+                        baixas_todas["Prejuízo Evitado"] = baixas_todas.apply(
+                            lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
+                        )
+                        baixas_todas["Perda / Avaria"] = baixas_todas.apply(
+                            lambda r: r["valor_total"] if ("Perda" in str(r.get("motivo") or "") or "Avaria" in str(
+                                r.get("motivo") or "")) else 0.0, axis=1
+                        )
+                        df_ev = (
+                            baixas_todas.groupby("Mes_Ano", as_index=False)[["Prejuízo Evitado", "Perda / Avaria"]]
+                            .sum()
+                            .sort_values("Mes_Ano")
+                        )
+                        df_ev["Mês"] = df_ev["Mes_Ano"].apply(lambda x: f"{x[5:7]}/{x[0:4]}")
+
+                        df_long = df_ev.melt(
+                            id_vars=["Mês"],
+                            value_vars=["Prejuízo Evitado", "Perda / Avaria"],
+                            var_name="Tipo",
+                            value_name="Valor",
+                        )
+                        df_long["Valor_Txt"] = df_long["Valor"].apply(
+                            lambda v: f"R$ {v:,.0f}".replace(",", ".") if v > 0 else ""
+                        )
+
+                        escala_cor = alt.Scale(
+                            domain=["Prejuízo Evitado", "Perda / Avaria"],
+                            range=["#10B981", "#EF4444"],
+                        )
+
+                        barras = (
+                            alt.Chart(df_long)
+                            .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=48)
+                            .encode(
+                                x=alt.X("Mês:N", title=None, axis=alt.Axis(labelAngle=0, labelColor="#D1D5DB")),
+                                xOffset="Tipo:N",
+                                y=alt.Y("Valor:Q", title=None,
+                                        axis=alt.Axis(format="$,.0f", labelColor="#9CA3AF", gridColor="#2A2F45")),
+                                color=alt.Color(
+                                    "Tipo:N",
+                                    scale=escala_cor,
+                                    legend=alt.Legend(title=None, orient="bottom", labelColor="#E5E7EB"),
+                                ),
+                                tooltip=[
+                                    alt.Tooltip("Mês:N", title="Mês"),
+                                    alt.Tooltip("Tipo:N", title="Categoria"),
+                                    alt.Tooltip("Valor:Q", title="Valor (R$)", format=",.2f"),
+                                ],
+                            )
+                        )
+
+                        textos = (
+                            alt.Chart(df_long)
+                            .mark_text(dy=-8, fontSize=12, fontWeight="bold", color="#F9FAFB")
+                            .encode(
+                                x=alt.X("Mês:N"),
+                                xOffset="Tipo:N",
+                                y=alt.Y("Valor:Q"),
+                                text="Valor_Txt:N",
+                            )
+                        )
+
+                        chart_barras = (
+                            (barras + textos)
+                            .properties(height=300)
+                            .configure_view(strokeOpacity=0)
+                            .configure(background="transparent")
+                        )
+                        st.altair_chart(chart_barras, use_container_width=True)
+                    else:
+                        st.info("Ainda não há baixas registradas para montar o gráfico mensal.")
+
+                with col_g2:
+                    st.markdown(f"**🎯 Proporção em {mapa_meses[mes_escolhido]}**")
+                    if (evitado_mes + perda_mes) > 0:
+                        df_donut = pd.DataFrame([
+                            {"Categoria": "Prejuízo Evitado", "Valor": evitado_mes},
+                            {"Categoria": "Perda / Avaria", "Valor": perda_mes},
+                        ])
+                        escala_donut = alt.Scale(
+                            domain=["Prejuízo Evitado", "Perda / Avaria"],
+                            range=["#10B981", "#EF4444"],
+                        )
+                        chart_donut = (
+                            alt.Chart(df_donut)
+                            .mark_arc(innerRadius=68, outerRadius=105, cornerRadius=4)
+                            .encode(
+                                theta=alt.Theta("Valor:Q"),
+                                color=alt.Color(
+                                    "Categoria:N",
+                                    scale=escala_donut,
+                                    legend=alt.Legend(title=None, orient="bottom", labelColor="#E5E7EB"),
+                                ),
+                                tooltip=[
+                                    alt.Tooltip("Categoria:N", title="Categoria"),
+                                    alt.Tooltip("Valor:Q", title="Valor (R$)", format=",.2f"),
+                                ],
+                            )
+                            .properties(height=300)
+                            .configure_view(strokeOpacity=0)
+                            .configure(background="transparent")
+                        )
+                        st.altair_chart(chart_donut, use_container_width=True)
+                    else:
+                        st.info("Sem dados críticos neste mês.")
 
                 col_rk1, col_rk2 = st.columns(2)
                 with col_rk1:
