@@ -879,31 +879,45 @@ def _desenhar_linha_tracejada(pdf, x1, y1, x2, y2, traco=2.5, espaco=2.0):
             pdf.line(x1, y, x1, min(y + traco, fim))
             y += traco + espaco
 
-def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
-    pdf = FPDF(orientation="P", unit="mm", format="A4")
+FORMATOS_CARTAZ = {
+    "A4 — Grade 2×3 (6 etq/folha)": {"paper": "A4", "ori": "P", "cols": 2, "rows": 3},
+    "A6H — Horizontal (4 etq/folha A4)": {"paper": "A4", "ori": "L", "cols": 2, "rows": 2},
+    "A5V — Vertical (2 cartazes/folha A4)": {"paper": "A4", "ori": "L", "cols": 2, "rows": 1},
+    "A4V — Cartaz Inteiro Vertical": {"paper": "A4", "ori": "P", "cols": 1, "rows": 1},
+    "A4H — Cartaz Inteiro Horizontal": {"paper": "A4", "ori": "L", "cols": 1, "rows": 1},
+    "A3V — Cartaz Grande Vertical": {"paper": "A3", "ori": "P", "cols": 1, "rows": 1},
+    "A3H — Cartaz Grande Horizontal": {"paper": "A3", "ori": "L", "cols": 1, "rows": 1},
+}
+
+def gerar_pdf_etiquetas_a4(lista_itens_etiqueta, formato="A4 — Grade 2×3 (6 etq/folha)"):
+    cfg = FORMATOS_CARTAZ.get(formato, FORMATOS_CARTAZ["A4 — Grade 2×3 (6 etq/folha)"])
+    pdf = FPDF(orientation=cfg["ori"], unit="mm", format=cfg["paper"])
     pdf.set_auto_page_break(auto=False)
 
-    largura_pagina = 210.0
-    altura_pagina = 297.0
+    largura_pagina = pdf.w
+    altura_pagina = pdf.h
     margem_x = 8.0
     margem_y = 8.0
-    colunas = 2
-    linhas = 3
+    colunas = cfg["cols"]
+    linhas = cfg["rows"]
     por_pagina = colunas * linhas
 
     largura_celula = (largura_pagina - 2 * margem_x) / colunas
     altura_celula = (altura_pagina - 2 * margem_y) / linhas
 
+    escala = min(largura_celula / 97.0, altura_celula / 93.6)
+
     for idx, item in enumerate(lista_itens_etiqueta):
         pos_na_pagina = idx % por_pagina
         if pos_na_pagina == 0:
             pdf.add_page()
-            for c in range(colunas + 1):
-                gx = margem_x + c * largura_celula
-                _desenhar_linha_tracejada(pdf, gx, margem_y, gx, altura_pagina - margem_y)
-            for r in range(linhas + 1):
-                gy = margem_y + r * altura_celula
-                _desenhar_linha_tracejada(pdf, margem_x, gy, largura_pagina - margem_x, gy)
+            if por_pagina > 1:
+                for c in range(colunas + 1):
+                    gx = margem_x + c * largura_celula
+                    _desenhar_linha_tracejada(pdf, gx, margem_y, gx, altura_pagina - margem_y)
+                for r in range(linhas + 1):
+                    gy = margem_y + r * altura_celula
+                    _desenhar_linha_tracejada(pdf, margem_x, gy, largura_pagina - margem_x, gy)
 
         col = pos_na_pagina % colunas
         row = pos_na_pagina // colunas
@@ -911,70 +925,75 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta):
         x0 = margem_x + col * largura_celula
         y0 = margem_y + row * altura_celula
 
-        pad_x = 4.5
-        pad_y = 4.5
+        pad_x = 4.5 * escala
+        pad_y = 4.5 * escala
         inner_x = x0 + pad_x
         inner_w = largura_celula - 2 * pad_x
 
-        faixa_h = 15.0
+        faixa_h = 15.0 * escala
         faixa_y = y0 + pad_y
         pdf.set_fill_color(217, 30, 24)
         pdf.rect(inner_x, faixa_y, inner_w, faixa_h, style="F")
 
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", 19)
-        pdf.set_xy(inner_x, faixa_y + 2.5)
-        pdf.cell(inner_w, 10.0, _texto_latin1("PROMOÇÃO"), align="C")
+        pdf.set_font("Helvetica", "B", max(10, int(19 * escala)))
+        pdf.set_xy(inner_x, faixa_y + (2.5 * escala))
+        pdf.cell(inner_w, 10.0 * escala, _texto_latin1("PROMOÇÃO"), align="C")
 
-        selo_h = 10.5
-        selo_y = faixa_y + faixa_h + 3.0
+        selo_h = 10.5 * escala
+        selo_y = faixa_y + faixa_h + (3.0 * escala)
         desconto_pct = int(round(float(item.get("Desconto_Pct") or 0)))
 
         if desconto_pct > 0:
-            selo_w = 34.0
+            selo_w = 34.0 * escala
             selo_x = inner_x + inner_w - selo_w
             pdf.set_fill_color(250, 204, 21)
             pdf.rect(selo_x, selo_y, selo_w, selo_h, style="F")
 
             pdf.set_text_color(17, 24, 39)
-            pdf.set_font("Helvetica", "B", 13)
-            pdf.set_xy(selo_x, selo_y + 1.5)
-            pdf.cell(selo_w, 7.5, _texto_latin1(f"{desconto_pct}% OFF"), align="C")
+            pdf.set_font("Helvetica", "B", max(8, int(13 * escala)))
+            pdf.set_xy(selo_x, selo_y + (1.5 * escala))
+            pdf.cell(selo_w, 7.5 * escala, _texto_latin1(f"{desconto_pct}% OFF"), align="C")
 
         nome_prod = str(item["Produto"]).strip().upper()
         if len(nome_prod) > 44:
             nome_prod = nome_prod[:41] + "..."
-        fonte_nome = 15 if len(nome_prod) <= 22 else 12.5
+        fonte_base = 15 if len(nome_prod) <= 22 else 12.5
 
-        nome_y = selo_y + selo_h + 4.5
+        nome_y = selo_y + selo_h + (4.5 * escala)
         pdf.set_text_color(17, 24, 39)
-        pdf.set_font("Helvetica", "B", fonte_nome)
+        pdf.set_font("Helvetica", "B", max(9, fonte_base * escala))
         pdf.set_xy(inner_x, nome_y)
-        pdf.multi_cell(inner_w, 6.2, _texto_latin1(nome_prod), align="C")
+        pdf.multi_cell(inner_w, 6.2 * escala, _texto_latin1(nome_prod), align="C")
 
         preco_de = float(item.get("Preco_De") or 0.0)
         preco_por = float(item.get("Preco_Por") or 0.0)
 
-        de_y = y0 + 53.0
+        de_y = y0 + (altura_celula * 0.56)
         if preco_de > 0 and preco_de > preco_por:
             texto_de = f"DE R$ {preco_de:,.2f}".replace(".", ",")
             pdf.set_text_color(107, 114, 128)
-            pdf.set_font("Helvetica", "B", 13)
+            pdf.set_font("Helvetica", "B", max(9, int(13 * escala)))
             pdf.set_xy(inner_x, de_y)
-            pdf.cell(inner_w, 6.5, _texto_latin1(texto_de), align="C")
+            pdf.cell(inner_w, 6.5 * escala, _texto_latin1(texto_de), align="C")
 
             largura_txt_de = pdf.get_string_width(_texto_latin1(texto_de))
             cx_de = inner_x + inner_w / 2.0
             pdf.set_draw_color(107, 114, 128)
-            pdf.set_line_width(0.45)
-            pdf.line(cx_de - largura_txt_de / 2.0 - 1.0, de_y + 3.3, cx_de + largura_txt_de / 2.0 + 1.0, de_y + 3.3)
+            pdf.set_line_width(0.45 * escala)
+            pdf.line(
+                cx_de - largura_txt_de / 2.0 - (1.0 * escala),
+                de_y + (3.3 * escala),
+                cx_de + largura_txt_de / 2.0 + (1.0 * escala),
+                de_y + (3.3 * escala),
+            )
 
         texto_por = f"POR R$ {preco_por:,.2f}".replace(".", ",") if preco_por > 0 else "OFERTA"
-        por_y = y0 + 63.0
+        por_y = y0 + (altura_celula * 0.67)
         pdf.set_text_color(217, 30, 24)
-        pdf.set_font("Helvetica", "B", 27)
+        pdf.set_font("Helvetica", "B", max(14, int(27 * escala)))
         pdf.set_xy(inner_x, por_y)
-        pdf.cell(inner_w, 13.0, _texto_latin1(texto_por), align="C")
+        pdf.cell(inner_w, 13.0 * escala, _texto_latin1(texto_por), align="C")
 
     saida = pdf.output(dest="S")
     if isinstance(saida, str):
@@ -4155,6 +4174,11 @@ if dados_processados:
                     "Cópias": 1,
                 })
 
+            formato_escolhido = st.selectbox(
+                "📐 Formato do Cartaz / Etiqueta:",
+                list(FORMATOS_CARTAZ.keys()),
+                key="sel_formato_etiqueta",
+            )
             df_etq_base = pd.DataFrame(linhas_iniciais_etq)
             df_etq_editado = st.data_editor(
                 df_etq_base,
@@ -4197,13 +4221,77 @@ if dados_processados:
                         fila_impressao_etq.append(item_final_etq)
 
                 total_etq = len(fila_impressao_etq)
-                total_folhas = (total_etq + 5) // 6
+                cfg_fmt = FORMATOS_CARTAZ[formato_escolhido]
+                por_folha = cfg_fmt["cols"] * cfg_fmt["rows"]
+                total_folhas = (total_etq + por_folha - 1) // por_folha
                 st.info(
-                    f"**{total_etq} etiqueta(s)** pronta(s) • **{total_folhas} folha(s) A4** (grade 2×3 com guia de corte).")
+                    f"**{total_etq} etiqueta(s)** pronta(s) • **{total_folhas} folha(s) {cfg_fmt['paper']}** ({formato_escolhido})."
+                )
 
-                pdf_etiquetas_bytes = gerar_pdf_etiquetas_a4(fila_impressao_etq)
+                # --- PRÉVIA VISUAL DO TAMANHO E DA FOLHA ANTES DE GERAR O PDF ---
+                item_prev = fila_impressao_etq[0]
+                larg_mm = 297 if cfg_fmt["paper"] == "A4" and cfg_fmt["ori"] == "L" else (
+                    210 if cfg_fmt["paper"] == "A4" else (420 if cfg_fmt["ori"] == "L" else 297)
+                )
+                alt_mm = 210 if cfg_fmt["paper"] == "A4" and cfg_fmt["ori"] == "L" else (
+                    297 if cfg_fmt["paper"] == "A4" else (297 if cfg_fmt["ori"] == "L" else 420)
+                )
+                cel_w_mm = round((larg_mm - 16) / cfg_fmt["cols"])
+                cel_h_mm = round((alt_mm - 16) / cfg_fmt["rows"])
+
+                aspect_folha = larg_mm / alt_mm
+                prev_h = 220
+                prev_w = int(prev_h * aspect_folha)
+                if prev_w > 340:
+                    prev_w = 340
+                    prev_h = int(prev_w / aspect_folha)
+
+                p_de_txt = f"DE R$ {item_prev['Preco_De']:,.2f}".replace(".", ",") if item_prev["Preco_De"] > item_prev[
+                    "Preco_Por"] else ""
+                p_por_txt = f"POR R$ {item_prev['Preco_Por']:,.2f}".replace(".", ",") if item_prev[
+                                                                                             "Preco_Por"] > 0 else "OFERTA"
+                selo_prev = f"<span style='background:#FACC15; color:#111827; font-size:0.6rem; font-weight:800; padding:1px 4px; border-radius:3px;'>{item_prev['Desconto_Pct']}% OFF</span>" if \
+                item_prev["Desconto_Pct"] > 0 else ""
+
+                celulas_html = ""
+                for _ in range(por_folha):
+                    celulas_html += (
+                        f"<div style='border:1px dashed #6B7280; background:#FFFFFF; color:#111827; "
+                        f"padding:4px; display:flex; flex-direction:column; justify-content:space-between; "
+                        f"text-align:center; overflow:hidden; border-radius:2px;'>"
+                        f"<div style='background:#D91E18; color:#FFFFFF; font-size:0.55rem; font-weight:800; padding:2px; border-radius:2px;'>PROMOÇÃO</div>"
+                        f"<div style='display:flex; justify-content:flex-end; margin-top:2px;'>{selo_prev}</div>"
+                        f"<div style='font-size:0.58rem; font-weight:700; line-height:1.1; margin:2px 0; "
+                        f"white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{item_prev['Produto']}</div>"
+                        f"<div>"
+                        f"<div style='font-size:0.5rem; color:#6B7280; text-decoration:line-through;'>{p_de_txt}</div>"
+                        f"<div style='font-size:0.78rem; font-weight:900; color:#D91E18; line-height:1.05;'>{p_por_txt}</div>"
+                        f"</div>"
+                        f"</div>"
+                    )
+
+                with st.expander("👁️ Prévia do tamanho e da folha antes de baixar", expanded=True):
+                    st.caption(
+                        f"Papel: **{cfg_fmt['paper']} ({'Horizontal' if cfg_fmt['ori'] == 'L' else 'Vertical'})** • "
+                        f"Folha: **{larg_mm}×{alt_mm} mm** • "
+                        f"Cada cartaz/etiqueta: **~{cel_w_mm}×{cel_h_mm} mm** • "
+                        f"**{por_folha}** por folha"
+                    )
+                    st.markdown(
+                        f"<div style='display:flex; justify-content:center; padding:12px 0;'>"
+                        f"<div style='width:{prev_w}px; height:{prev_h}px; background:#F3F4F6; border:2px solid #7C3AED; "
+                        f"border-radius:6px; padding:6px; display:grid; "
+                        f"grid-template-columns:repeat({cfg_fmt['cols']}, 1fr); "
+                        f"grid-template-rows:repeat({cfg_fmt['rows']}, 1fr); gap:4px; "
+                        f"box-shadow:0 8px 20px rgba(0,0,0,0.35);'>"
+                        f"{celulas_html}"
+                        f"</div></div>",
+                        unsafe_allow_html=True,
+                    )
+
+                pdf_etiquetas_bytes = gerar_pdf_etiquetas_a4(fila_impressao_etq, formato=formato_escolhido)
                 st.download_button(
-                    label=f"📄 Baixar PDF A4 ({total_etq} Etiqueta(s))",
+                    label=f"📄 Baixar PDF {cfg_fmt['paper']} ({total_etq} Etiqueta(s))",
                     data=pdf_etiquetas_bytes,
                     file_name=f"etiquetas_promocao_{loja['nome_loja'].lower().replace(' ', '_')}_{hoje}.pdf",
                     mime="application/pdf",
