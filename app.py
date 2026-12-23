@@ -4343,14 +4343,40 @@ if nomes_abas:
                                     if ean_lote_r.upper() in ("", "NONE", "NAN", "SEM GTIN"):
                                         ean_lote_r = ""
 
-                                    precisa_foto_r = bool(item_r["Avariado"]) or int(item_r["Dias Restantes"]) <= 7
+                                    acao_lower_r = str(acao_escolhida_r or "").lower()
+                                    sem_produto_na_gondola_r = any(
+                                        p in acao_lower_r
+                                        for p in (
+                                            "zer",
+                                            "retirad",
+                                            "descart",
+                                            "vendid",
+                                            "baixa",
+                                            "esgotad",
+                                            "sem estoque",
+                                            "não encontrad",
+                                            "nao encontrad",
+                                        )
+                                    )
+
+                                    precisa_foto_r = (
+                                            (bool(item_r["Avariado"]) or int(item_r["Dias Restantes"]) <= 7)
+                                            and not sem_produto_na_gondola_r
+                                    )
+                                    precisa_ean_r = bool(ean_lote_r) and not sem_produto_na_gondola_r
+
                                     ean_ok_r = True
                                     foto_ok_r = True
                                     obs_prova_r = obs_r.strip() if obs_r else ""
 
-                                    if ean_lote_r:
+                                    if sem_produto_na_gondola_r:
                                         st.caption(
-                                            "🔒 Prova real: bipe ou digite os últimos 4 dígitos (ou o EAN completo) do produto na gôndola:")
+                                            "ℹ️ Foto e EAN dispensados: produto informado como zerado, retirado ou descartado.")
+
+                                    if precisa_ean_r:
+                                        st.caption(
+                                            "🔒 Prova real: bipe ou digite os últimos 4 dígitos (ou o EAN completo) do produto na gôndola:"
+                                        )
                                         ean_digitado_r = st.text_input(
                                             "Confirmar EAN:",
                                             key=f"prova_ean_pvps_{id_r}",
@@ -4374,19 +4400,26 @@ if nomes_abas:
                                             obs_prova_r = (obs_prova_r + " | [Foto da gôndola anexada]").strip(" |")
 
                                     pode_confirmar_r = ean_ok_r and foto_ok_r
+                                    texto_btn_r = (
+                                        "✅ Confirmar Baixa / Retirada"
+                                        if sem_produto_na_gondola_r
+                                        else "✅ Marcar Conferido na Gôndola"
+                                    )
                                     if st.button(
-                                            "✅ Marcar Conferido na Gôndola",
+                                            texto_btn_r,
                                             key=f"btn_conf_pvps_{id_r}",
                                             type="primary",
                                             use_container_width=True,
                                             disabled=not pode_confirmar_r,
                                     ):
-                                        if ean_lote_r:
+                                        if precisa_ean_r:
                                             obs_prova_r = (obs_prova_r + " | [EAN confirmado na gôndola]").strip(" |")
+                                        elif sem_produto_na_gondola_r:
+                                            obs_prova_r = (obs_prova_r + " | [Sem foto/EAN: fora de gôndola]").strip(
+                                                " |")
                                         registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_prova_r)
                                         st.toast(f"{item_r['Produto']} conferido por {usuario['nome']}!", icon="✅")
                                         st.rerun()
-
                             # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
                             st.caption("Ajuste rápido (se já vendeu no caixa):")
                             aj1, aj2 = st.columns([1.4, 1.4])
