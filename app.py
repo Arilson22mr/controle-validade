@@ -4343,7 +4343,6 @@ if nomes_abas:
                                     if ean_lote_r.upper() in ("", "NONE", "NAN", "SEM GTIN"):
                                         ean_lote_r = ""
 
-                                    acao_lower_r = str(acao_escolhida_r or "").lower()
                                     sem_produto_na_gondola_r = any(
                                         p in acao_lower_r
                                         for p in (
@@ -4352,10 +4351,15 @@ if nomes_abas:
                                             "descart",
                                             "vendid",
                                             "baixa",
-                                            "esgotad",
+                                            "esgot",  # pega "esgotado", "esgotada", "esgotou"
+                                            "acab",  # pega "acabou"
+                                            "falta",  # pega "em falta", "faltando"
+                                            "ruptura",  # pega "ruptura"
                                             "sem estoque",
+                                            "sem produto",
                                             "não encontrad",
                                             "nao encontrad",
+                                            "vazi",  # pega "gôndola vazia"
                                         )
                                     )
 
