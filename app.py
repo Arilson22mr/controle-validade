@@ -2010,6 +2010,8 @@ usuario = sessao_atual["usuario"]
 LOJA_ID = loja["id"]
 CARGO = usuario.get("cargo", "Admin")
 
+CARGO = str(usuario.get("cargo") or "admin").strip().lower()
+
 PODE_VER_CUSTOS = CARGO in ("admin", "gerente")
 PODE_IMPORTAR_LOTE = CARGO in ("admin", "gerente")
 PODE_EDITAR = CARGO in ("admin", "gerente")
