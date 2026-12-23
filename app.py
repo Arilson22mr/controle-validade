@@ -1963,20 +1963,72 @@ def renderizar_painel_rede(sessao):
 
     st.divider()
 
-    st.subheader("📊 Comparativo & Ranking de Eficiência por Filial")
+    st.subheader("🏆 Ranking de Lojas — Desempenho da Rede")
     lista_ranking = []
     for fid, info in resumo_por_filial.items():
         mov_critica = info["Prejuízo Evitado (R$)"] + info["Perda Descarte (R$)"]
-        eficiencia = (info["Prejuízo Evitado (R$)"] / mov_critica * 100.0) if mov_critica > 0 else 100.0
-        info["Eficiência (%)"] = round(eficiencia, 1)
-        lista_ranking.append(info)
+        eficiencia = (info["Prejuízo Evitado (R$)"] / mov_critica * 100.0) if mov_critica > 0 else 0.0
+        item_rank = dict(info)
+        item_rank["Eficiência (%)"] = round(eficiencia, 1)
+        lista_ranking.append(item_rank)
 
-    df_rank = pd.DataFrame(lista_ranking).sort_values(by=["Risco ≤30d (R$)", "Vencidos"], ascending=[False, False])
+    df_rank = pd.DataFrame(lista_ranking).sort_values(
+        by=["Eficiência (%)", "Prejuízo Evitado (R$)"],
+        ascending=[False, False],
+    ).reset_index(drop=True)
+    df_rank.insert(
+        0,
+        "Pos.",
+        [
+            "🥇 1º" if i == 0 else ("🥈 2º" if i == 1 else ("🥉 3º" if i == 2 else f"{i + 1}º"))
+            for i in range(len(df_rank))
+        ],
+    )
+
+    if not df_rank.empty:
+        campea = df_rank.iloc[0]
+        alerta = df_rank.iloc[-1]
+        c_camp, c_alerta = st.columns(2)
+
+        with c_camp:
+            st.markdown(
+                f"""
+                    <div style="background:rgba(16,185,129,0.12); border:1px solid #10B981; border-left:5px solid #10B981;
+                                border-radius:10px; padding:12px 16px; margin-bottom:10px;">
+                        <div style="color:#10B981; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🏆 Loja Campeã</div>
+                        <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{campea['Filial']}</div>
+                        <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
+                            Eficiência: <b>{campea['Eficiência (%)']:.1f}%</b> •
+                            Evitado: <b>R$ {campea['Prejuízo Evitado (R$)']:,.2f}</b>
+                        </div>
+                    </div>
+                    """,
+                unsafe_allow_html=True,
+            )
+
+        with c_alerta:
+            if len(df_rank) > 1:
+                st.markdown(
+                    f"""
+                        <div style="background:rgba(239,68,68,0.12); border:1px solid #EF4444; border-left:5px solid #EF4444;
+                                    border-radius:10px; padding:12px 16px; margin-bottom:10px;">
+                            <div style="color:#EF4444; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🚨 Loja em Alerta</div>
+                            <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{alerta['Filial']}</div>
+                            <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
+                                Perda: <b>R$ {alerta['Perda Descarte (R$)']:,.2f}</b> •
+                                Risco ≤30d: <b>R$ {alerta['Risco ≤30d (R$)']:,.2f}</b>
+                            </div>
+                        </div>
+                        """,
+                    unsafe_allow_html=True,
+                )
+
     st.dataframe(
         df_rank,
         use_container_width=True,
         hide_index=True,
         column_config={
+            "Pos.": st.column_config.TextColumn("Pos.", width="small"),
             "Risco ≤30d (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
             "Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
             "Perda Descarte (R$)": st.column_config.NumberColumn(format="R$ %.2f"),
