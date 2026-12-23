@@ -4124,9 +4124,18 @@ if dados_processados:
             renderizar_lista_em_cards(df_sec, chave=f"setor_{idx_sec}")
 
     itens_promocao = df[df["Desconto_Pct"] > 0]
-    if not itens_promocao.empty:
-        with st.expander("🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3)", expanded=False):
-            st.caption("Edite os valores diretamente na tabela abaixo (**Preço DE**, **Preço POR**, **% OFF** ou **Cópias**) antes de baixar o PDF A4.")
+    with st.expander(
+            f"🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3) — {len(itens_promocao)} item(ns)",
+            expanded=False,
+    ):
+        if itens_promocao.empty:
+            st.info(
+                "Nenhum produto em promoção no momento. "
+                "As etiquetas aparecem aqui automaticamente para itens com validade ≤ 30 dias (não vencidos) ou marcados como Avariados."
+            )
+        else:
+            st.caption(
+                "Edite os valores diretamente na tabela abaixo (**Preço DE**, **Preço POR**, **% OFF** ou **Cópias**) antes de baixar o PDF A4.")
 
             recalcular_auto_pct = st.checkbox(
                 "Recalcular % OFF automaticamente ao alterar Preço DE ou Preço POR",
@@ -4155,9 +4164,12 @@ if dados_processados:
                     "Imprimir": st.column_config.CheckboxColumn("Imprimir?", default=True),
                     "Setor": st.column_config.TextColumn("Setor", disabled=True),
                     "Produto": st.column_config.TextColumn("Nome na Etiqueta", required=True),
-                    "Preco_De": st.column_config.NumberColumn("Preço DE (R$)", min_value=0.0, step=0.10, format="R$ %.2f"),
-                    "Preco_Por": st.column_config.NumberColumn("Preço POR (R$)", min_value=0.0, step=0.10, format="R$ %.2f"),
-                    "Desconto_Pct": st.column_config.NumberColumn("% OFF", min_value=0, max_value=99, step=1, format="%d%%"),
+                    "Preco_De": st.column_config.NumberColumn("Preço DE (R$)", min_value=0.0, step=0.10,
+                                                              format="R$ %.2f"),
+                    "Preco_Por": st.column_config.NumberColumn("Preço POR (R$)", min_value=0.0, step=0.10,
+                                                               format="R$ %.2f"),
+                    "Desconto_Pct": st.column_config.NumberColumn("% OFF", min_value=0, max_value=99, step=1,
+                                                                  format="%d%%"),
                     "Cópias": st.column_config.NumberColumn("Cópias", min_value=1, max_value=24, step=1),
                 },
                 key="editor_valores_etiquetas_a4",
@@ -4186,7 +4198,8 @@ if dados_processados:
 
                 total_etq = len(fila_impressao_etq)
                 total_folhas = (total_etq + 5) // 6
-                st.info(f"**{total_etq} etiqueta(s)** pronta(s) • **{total_folhas} folha(s) A4** (grade 2×3 com guia de corte).")
+                st.info(
+                    f"**{total_etq} etiqueta(s)** pronta(s) • **{total_folhas} folha(s) A4** (grade 2×3 com guia de corte).")
 
                 pdf_etiquetas_bytes = gerar_pdf_etiquetas_a4(fila_impressao_etq)
                 st.download_button(
@@ -4204,7 +4217,6 @@ else:
     st.info("Nenhum produto cadastrado ainda nesta loja. Clique em '➕ Cadastrar Produto' acima para começar.")
 
 st.divider()
-
 # --- 11. OPERAÇÕES DE RONDA PVPS, BAIXA, EDIÇÃO, RELATÓRIO MENSAL, AUDITORIA E EQUIPE ---
 st.session_state.setdefault("scanner_edit_ativo", False)
 st.session_state.setdefault("ultimo_id_editado", None)
