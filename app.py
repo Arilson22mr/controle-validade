@@ -4343,6 +4343,7 @@ if nomes_abas:
                                     if ean_lote_r.upper() in ("", "NONE", "NAN", "SEM GTIN"):
                                         ean_lote_r = ""
 
+                                    acao_lower_r = str(acao_escolhida_r or "").lower()
                                     sem_produto_na_gondola_r = any(
                                         p in acao_lower_r
                                         for p in (
