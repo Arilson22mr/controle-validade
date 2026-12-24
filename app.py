@@ -1797,18 +1797,18 @@ def renderizar_painel_rede(sessao):
         with col_t:
             st.markdown(
                 f"""
-                        <div class="vp-header" translate="no" style="margin-bottom: 12px;">
-                            <div>
-                                <div style="font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 6px;">
-    <span style="color: #FFFFFF !important;">Validade</span><span style="color: #7C3AED !important;">Pro</span>
-</div>
-                                <p class="vp-header-sub">
-                                    🏢 <b>{rede['nome_rede']}</b> • Painel Executivo Multi-Loja • <b>{len(filiais)}</b> filial(is) conectada(s)
-                                </p>
+                            <div class="vp-header" translate="no" style="margin-bottom: 12px;">
+                                <div>
+                                    <div style="font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 6px;">
+        <span style="color: #FFFFFF !important;">Validade</span><span style="color: #7C3AED !important;">Pro</span>
+    </div>
+                                    <p class="vp-header-sub">
+                                        🏢 <b>{rede['nome_rede']}</b> • Painel Executivo Multi-Loja • <b>{len(filiais)}</b> filial(is) conectada(s)
+                                    </p>
+                                </div>
+                                <div class="vp-header-badge">● Sistema Online</div>
                             </div>
-                            <div class="vp-header-badge">● Sistema Online</div>
-                        </div>
-                        """,
+                            """,
                 unsafe_allow_html=True,
             )
 
@@ -1841,7 +1841,14 @@ def renderizar_painel_rede(sessao):
     opcoes_escopo = ["🌐 Toda a Rede (Consolidado)"] + [
         f"🏪 {f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})" for f in filiais
     ]
-    escopo_selecionado = st.selectbox("Visualizar indicadores de:", opcoes_escopo)
+    c_filt1, c_filt2 = st.columns([2.2, 1.8])
+    escopo_selecionado = c_filt1.selectbox("Visualizar indicadores de:", opcoes_escopo)
+    periodo_selecionado = c_filt2.selectbox(
+        "Período das movimentações (baixas/recuperação):",
+        ["Todo o Histórico", "Este Mês", "Últimos 30 dias", "Últimos 7 dias", "Hoje"],
+        index=1,
+        key="sel_periodo_rede",
+    )
 
     if escopo_selecionado == "🌐 Toda a Rede (Consolidado)":
         ids_filtro = set(ids_filiais)
@@ -1850,7 +1857,34 @@ def renderizar_painel_rede(sessao):
         ids_filtro = {filiais[idx_f]["id"]}
 
     prods_filtrados = [p for p in todos_produtos if p["loja_id"] in ids_filtro]
-    aud_filtradas = [a for a in todas_auditorias if a["loja_id"] in ids_filtro]
+
+    def _dentro_do_periodo(registro_aud):
+        if periodo_selecionado == "Todo o Histórico":
+            return True
+        criado = registro_aud.get("criado_em")
+        if not criado:
+            return False
+        try:
+            dt_reg = pd.to_datetime(criado)
+            if dt_reg.tzinfo is not None:
+                dt_reg = dt_reg.tz_convert("America/Sao_Paulo").date()
+            else:
+                dt_reg = dt_reg.date()
+        except Exception:
+            return False
+
+        if periodo_selecionado == "Hoje":
+            return dt_reg == hoje
+        if periodo_selecionado == "Últimos 7 dias":
+            return (hoje - dt_reg).days <= 7
+        if periodo_selecionado == "Últimos 30 dias":
+            return (hoje - dt_reg).days <= 30
+        if periodo_selecionado == "Este Mês":
+            return dt_reg.year == hoje.year and dt_reg.month == hoje.month
+        return True
+
+    aud_periodo = [a for a in todas_auditorias if _dentro_do_periodo(a)]
+    aud_filtradas = [a for a in aud_periodo if a["loja_id"] in ids_filtro]
 
     total_lotes = len(prods_filtrados)
     vencidos = 0
@@ -1900,69 +1934,6 @@ def renderizar_painel_rede(sessao):
             elif eh_avariado:
                 urgentes += 1
                 risco_30d += val_lote
-                st_txt = "🟣 AVARIADO"
-            elif dias <= 7:
-                urgentes += 1
-                risco_30d += val_lote
-                st_txt = "🟠 URGENTE"
-            elif dias <= 30:
-                atencao += 1
-                risco_30d += val_lote
-                st_txt = "🟡 ATENÇÃO"
-            else:
-                st_txt = "🟢 OK"
-
-            if dias <= 30 or eh_avariado:
-                linhas_criticas_rede.append({
-                    "Filial": mapa_nomes_filiais.get(fid, str(fid)),
-                    "Setor": setor_item,
-                    "Status": st_txt,
-                    "Produto": p["nome"],
-                    "Lote": lote_exib,
-                    "Qtd": qtd,
-                    "Total Risco (R$)": val_lote,
-                    "Validade": d_val.strftime("%d/%m/%Y"),
-                    "Dias Restantes": dias,
-                })
-
-    for a in todas_auditorias:
-        fid = a["loja_id"]
-        if fid not in resumo_por_filial:
-            continue
-        if a.get("acao") == "BAIXA":
-            motivo = str(a.get("motivo") or "")
-            val = float(a.get("valor_total") or 0)
-            if "Promoção" in motivo:
-                resumo_por_filial[fid]["Prejuízo Evitado (R$)"] += val
-            elif "Perda" in motivo or "Avaria" in motivo:
-                resumo_por_filial[fid]["Perda Descarte (R$)"] += val
-
-    evitado_escopo = sum(
-        float(a.get("valor_total") or 0)
-        for a in aud_filtradas
-        if a.get("acao") == "BAIXA" and "Promoção" in str(a.get("motivo") or "")
-    )
-    perda_escopo = sum(
-        float(a.get("valor_total") or 0)
-        for a in aud_filtradas
-        if a.get("acao") == "BAIXA" and ("Perda" in str(a.get("motivo") or "") or "Avaria" in str(a.get("motivo") or ""))
-    )
-
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
-    k1.metric("📦 Lotes Ativos", total_lotes)
-    k2.metric("🔴 Vencidos", vencidos)
-    k3.metric("🟠 Urgentes / Avarias", urgentes)
-    k4.metric("🟡 Atenção (≤30d)", atencao)
-    k5.metric("💰 Capital em Risco", f"R$ {risco_30d:,.2f}")
-    k6.metric(
-        "🛡️ Prejuízo Evitado",
-        f"R$ {evitado_escopo:,.2f}",
-        delta=f"-R$ {perda_escopo:,.2f} perda" if perda_escopo > 0 else None,
-        delta_color="inverse",
-    )
-
-    st.divider()
-
     st.subheader("🏆 Ranking de Lojas — Desempenho da Rede")
     lista_ranking = []
     for fid, info in resumo_por_filial.items():
@@ -2110,7 +2081,7 @@ def renderizar_painel_rede(sessao):
         else:
             st.info(
                 "Ainda não há baixas registradas (promoção ou perda) nas filiais para exibir o gráfico comparativo.")
-    
+
     with st.expander("🔑 Acessar Operação de uma Filial Específica"):
         col_f1, col_f2 = st.columns([3, 1])
         mapa_filiais_obj = {f"{f['nome_loja']} (Cód: {f.get('codigo_loja') or f['id']})": f for f in filiais}
