@@ -2535,7 +2535,7 @@ def listar_catalogo_ean():
 def buscar_produto_por_ean(ean):
     ean = str(ean).strip()
     if not ean:
-        return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral"}
+        return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral", "imagem_url": ""}
 
     try:
         res_loja = (
@@ -2553,6 +2553,7 @@ def buscar_produto_por_ean(ean):
                 "preco_custo": float(row_loja.get("preco_custo") or 0.0),
                 "preco_venda": float(row_loja.get("preco_venda") or 0.0),
                 "setor": str(row_loja.get("setor") or "Geral").strip() or "Geral",
+                "imagem_url": row_loja.get("imagem_url") or row_loja.get("foto_url") or "",
             }
     except Exception:
         pass
@@ -2560,13 +2561,19 @@ def buscar_produto_por_ean(ean):
     try:
         res_cat = (
             supabase.table("catalogo_ean")
-            .select("nome_produto")
+            .select("nome_produto, imagem_url")
             .eq("ean", ean)
             .limit(1)
             .execute()
         )
         if res_cat.data:
-            return {"nome": res_cat.data[0]["nome_produto"], "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral"}
+            return {
+                "nome": res_cat.data[0]["nome_produto"],
+                "preco_custo": 0.0,
+                "preco_venda": 0.0,
+                "setor": "Geral",
+                "imagem_url": res_cat.data[0].get("imagem_url") or "",
+            }
     except Exception:
         pass
 
@@ -2587,15 +2594,28 @@ def buscar_produto_por_ean(ean):
                     else nome.strip()
                 )
                 if nome_completo:
+                    imagem_url = (
+                        prod.get("image_front_small_url")
+                        or prod.get("image_front_url")
+                        or prod.get("image_url")
+                        or ""
+                    )
                     supabase.table("catalogo_ean").upsert({
                         "ean": ean,
                         "nome_produto": nome_completo,
+                        "imagem_url": imagem_url,
                     }).execute()
-                    return {"nome": nome_completo, "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral"}
+                    return {
+                        "nome": nome_completo,
+                        "preco_custo": 0.0,
+                        "preco_venda": 0.0,
+                        "setor": "Geral",
+                        "imagem_url": imagem_url,
+                    }
     except Exception:
         pass
 
-    return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral"}
+    return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral", "imagem_url": ""}
 
 def on_ean_digitado_ou_bipado():
     ean_lido = str(st.session_state.get("cad_ean") or "").strip()
@@ -3262,12 +3282,16 @@ dados_processados = []
 
 mapa_nome_para_ean = {}
 mapa_ean_para_nome = {}
+mapa_ean_para_img = {}
 for cat in catalogo_salvo:
     ean_c = str(cat.get("ean") or "").strip()
     nome_c = str(cat.get("nome_produto") or "").strip().lower()
+    img_c = str(cat.get("imagem_url") or "").strip()
     if ean_c and nome_c:
         mapa_nome_para_ean[nome_c] = ean_c
         mapa_ean_para_nome[ean_c] = cat.get("nome_produto", "").strip()
+    if ean_c and img_c:
+        mapa_ean_para_img[ean_c] = img_c
 
 qtd_vencidos = 0
 qtd_urgentes = 0
@@ -3625,7 +3649,11 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                 badge_princ = '<span class="vp-badge-ok">NO PRAZO</span>'
 
                 # --- CARD CABEÇALHO COMPACTO (FOTO + NOME + CÓDIGOS) ---
-                foto_url_q = lote_principal.get("imagem_url") or lote_principal.get("foto_url") or ""
+                foto_url_q = (
+                        lote_principal.get("imagem_url")
+                        or lote_principal.get("foto_url")
+                        or mapa_ean_para_img.get(str(ean_prod_q).strip(), "")
+                )
                 if foto_url_q:
                     foto_html_q = (
                         f'<img src="{foto_url_q}" '
