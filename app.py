@@ -738,6 +738,27 @@ def montar_lote_db(lote_digitado, avariado=False):
         return f"{PREFIXO_AVARIA} {limpo}"
     return limpo
 
+def buscar_por_codigo_ou_ean(produtos, termo):
+    termo_limpo = str(termo or "").strip().upper()
+    if not termo_limpo:
+        return []
+
+    resultados = []
+    for p in produtos:
+        cod_id = str(p.get("id") or "").strip()
+        cod_int = str(p.get("codigo_interno") or "").strip().upper()
+        ean = str(p.get("ean") or "").strip()
+        nome = str(p.get("nome") or "").strip().upper()
+
+        # Prioridade 1: bateu exato no código reduzido (id ou codigo_interno) ou no EAN
+        if termo_limpo in (cod_id, cod_int, ean):
+            resultados.insert(0, p)
+        # Prioridade 2: está contido no nome do produto
+        elif termo_limpo in nome:
+            resultados.append(p)
+
+    return resultados
+
 # --- COMPONENTE DE LEITOR AO VIVO (CÂMERA TRASEIRA CONTÍNUA NO NAVEGADOR) ---
 def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_cad"):
     html_scanner = f"""
@@ -3587,18 +3608,51 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
             else:
                 badge_princ = '<span class="vp-badge-ok">NO PRAZO</span>'
 
-            # --- CARD CABEÇALHO DO PRODUTO ---
-            st.markdown(f"""
-            <div class="vp-card" style="margin-top:8px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
-                    <div style="font-size:1.05rem; font-weight:700; color:#F3F4F6;">🏷️ {nome_prod_q}</div>
-                    {badge_princ}
-                </div>
-                <div style="color:#9CA3AF; font-size:0.78rem; margin-top:6px;">
-                    Setor: <b style="color:#D1D5DB;">{setor_prod_q}</b> • Cód.: <b style="color:#D1D5DB;">{cod_reduzido_q}</b> • EAN: <b style="color:#D1D5DB;">{ean_prod_q}</b>
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+                # --- CARD CABEÇALHO COMPACTO (FOTO + NOME + CÓDIGOS) ---
+                foto_url_q = lote_principal.get("imagem_url") or lote_principal.get("foto_url") or ""
+                if foto_url_q:
+                    foto_html_q = (
+                        f'<img src="{foto_url_q}" '
+                        f'style="width: 68px; height: 68px; object-fit: contain; border-radius: 10px; '
+                        f'background: #FFFFFF; padding: 4px; border: 1px solid #334155;" />'
+                    )
+                else:
+                    foto_html_q = (
+                        '<div style="width: 68px; height: 68px; border-radius: 10px; '
+                        'background: #1E293B; border: 1px solid #334155; display: flex; '
+                        'align-items: center; justify-content: center; font-size: 28px;">📦</div>'
+                    )
+
+                st.markdown(
+                    f"""
+                            <div class="vp-card" style="margin-top:8px; display:flex; gap:14px; align-items:center;">
+                                <div style="flex-shrink:0;">{foto_html_q}</div>
+                                <div style="flex:1; min-width:0;">
+                                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
+                                        <div style="font-size:1.05rem; font-weight:800; color:#F3F4F6; line-height:1.25; word-break:break-word;">
+                                            {nome_prod_q}
+                                        </div>
+                                        <div style="flex-shrink:0;">{badge_princ}</div>
+                                    </div>
+                                    <div style="display:flex; gap:20px; flex-wrap:wrap; font-size:0.8rem;">
+                                        <div>
+                                            <div style="color:#94A3B8; font-size:0.7rem;">Cód. reduzido</div>
+                                            <div style="color:#E2E8F0; font-weight:700;">{cod_reduzido_q}</div>
+                                        </div>
+                                        <div>
+                                            <div style="color:#94A3B8; font-size:0.7rem;">Cód. barras</div>
+                                            <div style="color:#E2E8F0; font-weight:700;">{ean_prod_q}</div>
+                                        </div>
+                                        <div>
+                                            <div style="color:#94A3B8; font-size:0.7rem;">Setor</div>
+                                            <div style="color:#E2E8F0; font-weight:700;">{setor_prod_q}</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            """,
+                    unsafe_allow_html=True,
+                )
 
             aba_q_preco, aba_q_estoque, aba_q_baixa = st.tabs([
                 "💲 PREÇO",
