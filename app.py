@@ -835,8 +835,11 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
                 const html5QrCode = new Html5Qrcode("{widget_id}");
                 const config = {{
                     fps: 10,
-                    qrbox: {{ width: 240, height: 110 }},
-                    aspectRatio: 1.5,
+                    qrbox: function(viewfinderWidth, viewfinderHeight) {{
+                        const w = Math.min(260, Math.floor(viewfinderWidth * 0.8));
+                        const h = Math.min(130, Math.floor(viewfinderHeight * 0.5));
+                        return {{ width: Math.max(120, w), height: Math.max(80, h) }};
+                    }},
                     formatsToSupport: [
                         Html5QrcodeSupportedFormats.EAN_13,
                         Html5QrcodeSupportedFormats.EAN_8,
@@ -856,29 +859,35 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
                     enviarEanParaStreamlit(decodedText);
                 }};
 
-                // Lista as câmeras disponíveis (evita NotFoundError em celulares Android)
-                Html5Qrcode.getCameras()
-                    .then((cameras) => {{
-                        if (cameras && cameras.length > 0) {{
-                            let camId = cameras[cameras.length - 1].id;
-                            for (const c of cameras) {{
-                                const lbl = (c.label || "").toLowerCase();
-                                if (lbl.includes("back") || lbl.includes("rear") || lbl.includes("traseira") || lbl.includes("environment")) {{
-                                    camId = c.id;
-                                    break;
-                                }}
+                const sucesso = () => {{
+                    statusEl.style.color = "#60A5FA";
+                    statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
+                }};
+
+                const tentarPorLista = () => {{
+                    Html5Qrcode.getCameras()
+                        .then((cameras) => {{
+                            if (!cameras || cameras.length === 0) {{
+                                throw new Error("Nenhuma câmera encontrada.");
                             }}
-                            return html5QrCode.start(camId, config, aoLer);
-                        }}
-                        return html5QrCode.start({{ facingMode: "environment" }}, config, aoLer);
-                    }})
-                    .then(() => {{
-                        statusEl.style.color = "#60A5FA";
-                        statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
-                    }})
-                    .catch((err) => {{
-                        statusEl.style.color = "#F87171";
-                        statusEl.innerText = "⚠️ Erro ao abrir câmera: " + (err && err.message ? err.message : err);
+                            let cam = cameras.find((c) => {{
+                                const lbl = (c.label || "").toLowerCase();
+                                return lbl.includes("back") || lbl.includes("rear") || lbl.includes("traseira") || lbl.includes("environment");
+                            }}) || cameras[0];
+                            return html5QrCode.start(cam.id, config, aoLer);
+                        }})
+                        .then(sucesso)
+                        .catch((err) => {{
+                            statusEl.style.color = "#F87171";
+                            statusEl.innerText = "⚠️ Erro ao abrir câmera: " + (err && err.message ? err.message : err);
+                        }});
+                }};
+
+                // 1ª tentativa: traseira sem travar aspectRatio; se falhar, escolhe pela lista
+                html5QrCode.start({{ facingMode: "environment" }}, config, aoLer)
+                    .then(sucesso)
+                    .catch(() => {{
+                        tentarPorLista();
                     }});
             }}
 
