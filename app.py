@@ -2617,6 +2617,20 @@ def adicionar_produto(nome, lote, qtd, preco_custo, validade, ean="", preco_vend
     _, lote_exib = extrair_info_lote(lote_db)
     venda_val = float(preco_venda) if preco_venda is not None and float(preco_venda) > 0 else 0.0
 
+    dados_insert = {
+        "loja_id": LOJA_ID,
+        "nome": nome.strip(),
+        "setor": setor_limpo,
+        "lote": lote_db,
+        "quantidade": int(qtd),
+        "preco_custo": float(preco_custo),
+        "validade": validade.strftime("%Y-%m-%d"),
+    }
+    if ean_limpo:
+        dados_insert["ean"] = ean_limpo
+    if venda_val > 0:
+        dados_insert["preco_venda"] = venda_val
+
     try:
         supabase.table("produtos").insert(dados_insert).execute()
     except Exception:
@@ -3920,19 +3934,16 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         if not nome_serie.strip():
             st.error("Informe o nome do produto antes de salvar.")
         else:
-            # --- TROQUE PELA SUA FUNÇÃO DE SALVAR NO SUPABASE SE TIVER NOME DIFERENTE ---
-            supabase.table("produtos").insert({
-                "loja_id": LOJA_ID,
-                "ean": ean_serie or None,
-                "produto": nome_serie.strip().upper(),
-                "setor": setor_serie,
-                "lote": lote_serie.strip() or "-",
-                "qtd": int(qtd_serie),
-                "custo_unit": float(custo_serie),
-                "validade": val_serie.isoformat(),
-                "avariado": False,
-            }).execute()
-            _listar_produtos_cache.clear()
+            adicionar_produto(
+                nome=nome_serie.strip().upper(),
+                lote=lote_serie.strip() or "-",
+                qtd=int(qtd_serie),
+                preco_custo=float(custo_serie),
+                validade=val_serie,
+                ean=ean_serie or "",
+                avariado=False,
+                setor=setor_serie,
+            )
 
             st.session_state["serie_contador"] += 1
             st.session_state["serie_ean"] = ""
