@@ -2210,6 +2210,64 @@ def renderizar_painel_rede(sessao):
     else:
         st.success("Nenhum produto crítico para transferência entre lojas no momento!")
 
+    st.divider()
+    st.subheader("🕵️ Auditoria de Uso — Última Movimentação & Ronda PVPS")
+    st.caption(
+        "Acompanhe quais filiais estão utilizando o sistema no dia a dia e quais precisam de cobrança da diretoria.")
+
+    linhas_aud_uso = []
+    for f in filiais:
+        fid = f["id"]
+        nome_f = f["nome_loja"]
+
+        movs_filial = [a for a in todas_auditorias if a["loja_id"] == fid]
+        rondas_filial = [a for a in movs_filial if str(a.get("acao") or "") == "CONFERENCIA_PVPS"]
+
+        ultima_mov = movs_filial[0] if movs_filial else None
+        ultima_ronda = rondas_filial[0] if rondas_filial else None
+
+        def _fmt_dt_e_dias(reg):
+            if not reg or not reg.get("criado_em"):
+                return "—", None
+            try:
+                ts = pd.to_datetime(reg["criado_em"])
+                if ts.tzinfo is not None:
+                    ts = ts.tz_convert("America/Sao_Paulo")
+                dias_atras = (hoje - ts.date()).days
+                return ts.strftime("%d/%m/%Y %H:%M"), dias_atras
+            except Exception:
+                return "—", None
+
+        dt_mov_str, dias_mov = _fmt_dt_e_dias(ultima_mov)
+        dt_ronda_str, dias_ronda = _fmt_dt_e_dias(ultima_ronda)
+
+        ref_dias = dias_ronda if dias_ronda is not None else dias_mov
+        if ref_dias is None:
+            status_uso = "🔴 Sem registros"
+        elif ref_dias == 0:
+            status_uso = "🟢 Ativa hoje"
+        elif ref_dias == 1:
+            status_uso = "🟡 Sem ronda há 1 dia"
+        elif ref_dias <= 3:
+            status_uso = f"🟡 Sem ronda há {ref_dias} dias"
+        else:
+            status_uso = f"🔴 Parada há {ref_dias} dias"
+
+        linhas_aud_uso.append({
+            "Filial": nome_f,
+            "Status de Uso": status_uso,
+            "Última Ronda PVPS": dt_ronda_str,
+            "Responsável (Ronda)": (ultima_ronda.get("usuario_nome") or "—") if ultima_ronda else "—",
+            "Última Movimentação": dt_mov_str,
+            "Ação": (ultima_mov.get("acao") or "—") if ultima_mov else "—",
+        })
+
+    if linhas_aud_uso:
+        df_aud_uso = pd.DataFrame(linhas_aud_uso)
+        st.dataframe(df_aud_uso, use_container_width=True, hide_index=True)
+    else:
+        st.info("Nenhuma filial conectada para auditoria de uso.")
+
 if sessao_atual["tipo"] == "rede":
     renderizar_painel_rede(sessao_atual)
     st.stop()
