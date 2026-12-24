@@ -856,22 +856,29 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
                     enviarEanParaStreamlit(decodedText);
                 }};
 
-                // Tenta câmera traseira primeiro; se falhar (ex: PC), tenta câmera padrão
-                html5QrCode.start({{ facingMode: "environment" }}, config, aoLer)
+                // Lista as câmeras disponíveis (evita NotFoundError em celulares Android)
+                Html5Qrcode.getCameras()
+                    .then((cameras) => {{
+                        if (cameras && cameras.length > 0) {{
+                            let camId = cameras[cameras.length - 1].id;
+                            for (const c of cameras) {{
+                                const lbl = (c.label || "").toLowerCase();
+                                if (lbl.includes("back") || lbl.includes("rear") || lbl.includes("traseira") || lbl.includes("environment")) {{
+                                    camId = c.id;
+                                    break;
+                                }}
+                            }}
+                            return html5QrCode.start(camId, config, aoLer);
+                        }}
+                        return html5QrCode.start({{ facingMode: "environment" }}, config, aoLer);
+                    }})
                     .then(() => {{
                         statusEl.style.color = "#60A5FA";
                         statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
                     }})
-                    .catch(() => {{
-                        html5QrCode.start({{ facingMode: "user" }}, config, aoLer)
-                            .then(() => {{
-                                statusEl.style.color = "#60A5FA";
-                                statusEl.innerText = "🎯 Câmera ativa! Centralize o código de barras no quadro";
-                            }})
-                            .catch((err) => {{
-                                statusEl.style.color = "#F87171";
-                                statusEl.innerText = "⚠️ Erro ao abrir câmera: " + (err && err.message ? err.message : err);
-                            }});
+                    .catch((err) => {{
+                        statusEl.style.color = "#F87171";
+                        statusEl.innerText = "⚠️ Erro ao abrir câmera: " + (err && err.message ? err.message : err);
                     }});
             }}
 
