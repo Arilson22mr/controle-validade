@@ -650,8 +650,13 @@ SETORES_PADRAO = [
     "🥬 Hortifrúti (FLV)",
     "🥖 Padaria",
     "🥩 Açougue & Peixaria",
-    "🧀 Frios & Laticínios",
+    "🥓 Frios & Embutidos",
+    "🥛 Laticínios",
     "❄️ Congelados",
+    "☕ Café, Chás & Complementos",
+    "🥣 Leite em Pó & Matinais",
+    "🧃 Longa Vida (UHT)",
+    "🍝 Massas & Molhos",
     "🛒 Mercearia",
     "🥤 Bebidas",
     "🧼 Higiene Pessoal",
@@ -665,19 +670,53 @@ SETORES_PADRAO = [
 ]
 
 REGRAS_SETOR = [
+    # 1. Café, Chás, Adoçantes e Misturas Prontas
+    ("☕ Café, Chás & Complementos", [
+        "cafe", "café", "cappuccino", "capuccino", "descafeinado", "soluvel", "solúvel",
+        "adocante", "adoçante", "stevia", "zero cal", "cha ", "chá ", "camomila", "erva doce",
+        "erva-doce", "infusao", "infusão", "matte", "mate leao", "mate leão", "mistura pronta",
+        "creme p/ cafe", "creme para cafe", "coffee mate"
+    ]),
+
+    # 2. Leite em Pó, Chocolates em Pó, Cereais e Farinhas Infantis
+    ("🥣 Leite em Pó & Matinais", [
+        "leite em po", "leite em pó", "leite po", "leite pó", "composto lact", "composto láct",
+        "ninho", "itambe", "itambé", "molico", "chocolate em po", "chocolate em pó",
+        "achocolatado em po", "achocolatado em pó", "toddy", "nescau", "ovomaltine",
+        "mucilon", "farinha lactea", "farinha láctea", "cremogema", "neston", "aveia",
+        "granola", "cereal matinal", "sucrilhos", "corn flakes"
+    ]),
+
+    # 3. Longa Vida (leite líquido UHT, achocolatado de caixinha, creme de leite, leite condensado)
+    ("🧃 Longa Vida (UHT)", [
+        "uht", "longa vida", "caixinha", "nescau pront", "toddynho", "chocomilk",
+        "bebida lactea", "bebida láctea", "leite condens", "creme de leite", "leite de coco",
+        "leite integral", "leite desnatado", "leite semidesnatado", "leite zero lactose"
+    ]),
+
+    # 4. Massas, Molhos e Instantâneos
+    ("🍝 Massas & Molhos", [
+        "molho", "extrato de tomate", "extrato tomate", "polpa de tomate", "passata",
+        "macarrao", "macarrão", "espaguete", "parafuso", "penne", "talharim", "lasanha",
+        "lamen", "lámen", "miojo", "nissin", "cup noodles", "sopa instant", "caldo knorr",
+        "sazon", "maionese", "ketchup", "mostarda", "shoyu"
+    ]),
+
+    # 5. Demais setores
     ("🐾 Pet Shop", ["racao", "ração", "petisco", "areia p/gato", "areia", "pedigree", "whiskas", "friskies", "biskrok", "biscrok", "dentastix", "thor", "cao", "cão", "gato", "pet "]),
-    ("👶 Bebês / Infantil", ["fralda", "lenco umedecido", "lenço umedecido", "papinha", "formula infantil", "fórmula infantil", "nan ", "aptamil", "nestogeno", "mucilon"]),
+    ("👶 Bebês / Infantil", ["fralda", "lenco umedecido", "lenço umedecido", "papinha", "formula infantil", "fórmula infantil", "nan ", "aptamil", "nestogeno"]),
     ("🚗 Automotivo", ["lava autos", "lava-autos", "cera automotiva", "silicone", "pneu pretinho", "oleo motor", "óleo motor"]),
-    ("🧀 Frios & Laticínios", ["leite", "iogurte", "queijo", "mussarela", "muçarela", "presunto", "mortadela", "manteiga", "margarina", "requeijao", "requeijão", "creme de leite", "danone", "yakult"]),
-    ("❄️ Congelados", ["congelado", "congelada", "sorvete", "polpa", "pao de queijo", "pão de queijo", "nuggets", "lasanha", "hamburguer", "hambúrguer", "pizza", "acai", "açaí"]),
-    ("🥩 Açougue & Peixaria", ["carne", "bovina", "suina", "suína", "frango", "peito de frango", "coxa", "sobrecoxa", "file", "filé", "picanha", "alcatra", "linguica", "linguiça", "salsicha", "peixe", "tilapia", "tilápia", "salmao", "camarao"]),
+    ("🥓 Frios & Embutidos", ["presunto", "mortadela", "salame", "peito de peru", "salsicha", "bacon", "apresuntado"]),
+    ("🥛 Laticínios", ["leite", "iogurte", "queijo", "mussarela", "muçarela", "manteiga", "margarina", "requeijao", "requeijão", "danone", "yakult"]),
+    ("❄️ Congelados", ["congelado", "congelada", "sorvete", "polpa", "pao de queijo", "pão de queijo", "nuggets", "hamburguer", "hambúrguer", "pizza", "acai", "açaí"]),
+    ("🥩 Açougue & Peixaria", ["carne", "bovina", "suina", "suína", "frango", "peito de frango", "coxa", "sobrecoxa", "file", "filé", "picanha", "alcatra", "linguica", "linguiça", "peixe", "tilapia", "tilápia", "salmao", "camarao"]),
     ("🥖 Padaria", ["pao ", "pão ", "bisnaguinha", "bolo", "torrada", "rosquinha", "croissant", "sonho", "salgado", "panetone"]),
     ("🥬 Hortifrúti (FLV)", ["banana", "maca", "maçã", "laranja", "limao", "limão", "mamao", "mamão", "melancia", "uva", "tomate", "cebola", "batata", "cenoura", "alface", "coentro", "alho", "tempero verde"]),
     ("🥤 Bebidas", ["agua", "água", "suco", "refrigerante", "coca", "guarana", "guaraná", "fanta", "sprite", "energetico", "energético", "cerveja", "vinho", "vodka", "whisky", "cachaca", "cachaça"]),
     ("🧼 Higiene Pessoal", ["sabonete", "shampoo", "xampu", "condicionador", "creme dental", "escova dental", "desodorante", "absorvente", "papel higienico", "papel higiênico"]),
     ("🧹 Limpeza", ["detergente", "sabao", "sabão", "agua sanitaria", "água sanitária", "desinfetante", "amaciante", "esponja", "pano de chao", "saco de lixo", "multiuso", "veja", "ypê", "ype", "alvejante"]),
     ("🏠 Utilidades / Bazar", ["pilha", "lampada", "lâmpada", "copo", "prato", "talher", "panela", "vassoura", "rodo", "balde", "prendedor", "fosforo", "fósforo", "carvao", "carvão"]),
-    ("🛒 Mercearia", ["arroz", "feijao", "feijão", "macarrao", "macarrão", "lamen", "lámen", "miojo", "farinha", "oleo", "óleo", "azeite", "acucar", "açúcar", "cafe", "café", "molho", "extrato", "conserva", "atum", "sardinha", "biscoito", "bolacha", "chocolate", "achocolatado", "sal ", "maionese", "ketchup", "leite condensado"]),
+    ("🛒 Mercearia", ["arroz", "feijao", "feijão", "farinha", "oleo", "óleo", "azeite", "acucar", "açúcar", "conserva", "atum", "sardinha", "biscoito", "bolacha", "chocolate", "sal "]),
 ]
 
 def classificar_setor_automatico(nome_produto, setor_salvo=""):
@@ -3762,6 +3801,14 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                         icone_q = "🏠"
                     elif "automotiv" in setor_low:
                         icone_q = "🚗"
+                    elif "café" in setor_low or "cafe" in setor_low or "chá" in setor_low:
+                        icone_q = "☕"
+                    elif "leite em pó" in setor_low or "matin" in setor_low:
+                        icone_q = "🥣"
+                    elif "longa vida" in setor_low or "uht" in setor_low:
+                        icone_q = "🧃"
+                    elif "massas" in setor_low or "molhos" in setor_low:
+                        icone_q = "🍝"                   
                     elif "mercearia" in setor_low:
                         icone_q = "🛒"
                     else:
