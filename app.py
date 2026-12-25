@@ -3517,6 +3517,7 @@ for item in produtos_salvos:
 
     dados_processados.append({
         "ID": item["id"],
+        "Código Reduzido": formatar_codigo_reduzido(item["id"], ean_item),
         "Setor": setor_item,
         "EAN": ean_item,
         "Criado_Em": item.get("created_at") or item.get("criado_em") or "",
@@ -4927,18 +4928,26 @@ if dados_processados:
                 item_prev["Desconto_Pct"] > 0 else ""
 
                 celulas_html = ""
+                cod_red_prev = f"COD. {item_prev['Código Reduzido']}" if item_prev.get("Código Reduzido") else ""
+                ean_prev = item_prev.get("EAN", "")
                 for _ in range(por_folha):
                     celulas_html += (
                         f"<div style='border:1px dashed #6B7280; background:#FFFFFF; color:#111827; "
                         f"padding:4px; display:flex; flex-direction:column; justify-content:space-between; "
                         f"text-align:center; overflow:hidden; border-radius:2px;'>"
-                        f"<div style='background:#D91E18; color:#FFFFFF; font-size:0.55rem; font-weight:800; padding:2px; border-radius:2px;'>PROMOÇÃO</div>"
+                        f"<div style='background:#D91E18; color:#FFFFFF; font-size:0.55rem; font-weight:800; padding:2px; border-radius:2px;'>APROVEITE!</div>"
                         f"<div style='display:flex; justify-content:flex-end; margin-top:2px;'>{selo_prev}</div>"
-                        f"<div style='font-size:0.58rem; font-weight:700; line-height:1.1; margin:2px 0; "
+                        f"<div style='font-size:0.58rem; font-weight:800; line-height:1.1; margin:2px 0; "
                         f"white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{item_prev['Produto']}</div>"
                         f"<div>"
-                        f"<div style='font-size:0.5rem; color:#6B7280; text-decoration:line-through;'>{p_de_txt}</div>"
-                        f"<div style='font-size:0.78rem; font-weight:900; color:#D91E18; line-height:1.05;'>{p_por_txt}</div>"
+                        f"<div style='font-size:0.48rem; color:#6B7280; text-decoration:line-through;'>{p_de_txt}</div>"
+                        f"<div style='font-size:0.85rem; font-weight:900; color:#111827; line-height:1.0;'>{p_por_txt.replace('POR ', '')}</div>"
+                        f"<div style='font-size:0.42rem; font-weight:700; color:#111827;'>CADA</div>"
+                        f"</div>"
+                        f"<div style='text-align:right; font-size:0.38rem; color:#374151; line-height:1.1; border-top:1px dotted #D1D5DB; padding-top:2px;'>"
+                        f"<div style='font-weight:700;'>|||||||||||||</div>"
+                        f"<div>{ean_prev}</div>"
+                        f"<div style='font-weight:800;'>{cod_red_prev}</div>"
                         f"</div>"
                         f"</div>"
                     )
