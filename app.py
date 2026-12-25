@@ -3443,6 +3443,16 @@ with col_sair:
         st.query_params.clear()
         st.rerun()
 
+def formatar_codigo_reduzido(prod_id, ean: str = "") -> str:
+    ean_limpo = "".join(c for c in str(ean or "") if c.isdigit())
+    if ean_limpo:
+        h = int(hashlib.md5(ean_limpo.encode()).hexdigest(), 16)
+        return str(100000 + (h % 900000))
+    try:
+        return str(100000 + (int(str(prod_id).strip()) % 900000))
+    except Exception:
+        return str(prod_id).strip()
+
 # --- 7. PROCESSAMENTO DOS DADOS ---
 produtos_salvos = listar_produtos()
 catalogo_salvo = listar_catalogo_ean()
@@ -3707,15 +3717,7 @@ def formatar_data_curta_br(valor_data):
     except Exception:
         return "—"
 
-def formatar_codigo_reduzido(prod_id, ean: str = "") -> str:
-    ean_limpo = "".join(c for c in str(ean or "") if c.isdigit())
-    if ean_limpo:
-        h = int(hashlib.md5(ean_limpo.encode()).hexdigest(), 16)
-        return str(100000 + (h % 900000))
-    try:
-        return str(100000 + (int(str(prod_id).strip()) % 900000))
-    except Exception:
-        return str(prod_id).strip()
+
 
 def log_corresponde_ao_produto(log, nome_prod, ean_prod):
     prod_log = str(log.get("produto_nome") or "").strip().lower()
