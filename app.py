@@ -3290,11 +3290,23 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
         + "\n".join(linhas)
     )
 
-    token = st.secrets["TELEGRAM_TOKEN"]
-    resposta = requests.post(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        json={"chat_id": chat_id, "text": mensagem, "parse_mode": "Markdown"}
-    )
+    token = os.environ.get("TELEGRAM_TOKEN")
+    if not token:
+        try:
+            token = st.secrets["TELEGRAM_TOKEN"]
+        except Exception:
+            return False, "Token do Telegram não configurado (TELEGRAM_TOKEN)."
+
+    try:
+        resposta = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": mensagem, "parse_mode": "Markdown"},
+            timeout=15
+        )
+    except requests.exceptions.Timeout:
+        return False, "Tempo esgotado ao conectar com o Telegram. Verifique a internet da loja."
+    except requests.exceptions.RequestException as e:
+        return False, f"Erro de conexão ao enviar alerta: {e}"
 
     if resposta.status_code == 200:
         return True, f"Resumo com {len(criticos)} item(ns) enviado para o Telegram!"
