@@ -2562,8 +2562,8 @@ def buscar_imagem_fallback(nome_produto, ean=""):
                 url = str(r.get("image") or "").strip()
                 if url.startswith("http"):
                     return url
-    except Exception:
-        # Se der rate limit ou timeout, marca para não insistir na mesma hora
+    except Exception as e:
+        st.caption(f"Erro DDG: {e}")
         cache_falhas.add(chave)
         return ""
 
@@ -3726,6 +3726,8 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                     foto_url_q = info_foto.get("imagem_url") or ""
                     if foto_url_q:
                         mapa_ean_para_img[ean_limpo_q] = foto_url_q
+                    else:
+                        st.caption(f"Debug foto: nenhum link retornado para {ean_limpo_q}")
 
                 if foto_url_q:
                     foto_html_q = (
