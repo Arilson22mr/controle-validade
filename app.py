@@ -965,6 +965,39 @@ FORMATOS_CARTAZ = {
     "A3H — Cartaz Grande Horizontal": {"paper": "A3", "ori": "L", "cols": 1, "rows": 1},
 }
 
+import tempfile
+import barcode
+from barcode.writer import ImageWriter
+
+
+def gerar_imagem_barcode_temp(ean_texto):
+    ean_limpo = "".join(c for c in str(ean_texto or "") if c.isdigit())
+    if not ean_limpo:
+        return None
+    try:
+        if len(ean_limpo) == 13:
+            cls = barcode.get_barcode_class("ean13")
+            code = cls(ean_limpo[:12], writer=ImageWriter())
+        else:
+            cls = barcode.get_barcode_class("code128")
+            code = cls(ean_limpo, writer=ImageWriter())
+
+        tmp = tempfile.NamedTemporaryFile(suffix="", delete=False)
+        tmp_path = tmp.name
+        tmp.close()
+        return code.save(
+            tmp_path,
+            options={
+                "write_text": False,
+                "module_height": 8.0,
+                "module_width": 0.3,
+                "quiet_zone": 2.0,
+            },
+        )
+    except Exception:
+        return None
+
+
 def gerar_pdf_etiquetas_a4(lista_itens_etiqueta, formato="A4 — Grade 2×3 (6 etq/folha)"):
     cfg = FORMATOS_CARTAZ.get(formato, FORMATOS_CARTAZ["A4 — Grade 2×3 (6 etq/folha)"])
     pdf = FPDF(orientation=cfg["ori"], unit="mm", format=cfg["paper"])
@@ -1002,74 +1035,126 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta, formato="A4 — Grade 2×3 (6 e
         y0 = margem_y + row * altura_celula
 
         pad_x = 4.5 * escala
-        pad_y = 4.5 * escala
+        pad_y = 4.0 * escala
         inner_x = x0 + pad_x
         inner_w = largura_celula - 2 * pad_x
 
-        faixa_h = 15.0 * escala
+        # 1. Faixa do topo (estilo APROVEITE!)
+        faixa_h = 13.5 * escala
         faixa_y = y0 + pad_y
         pdf.set_fill_color(217, 30, 24)
         pdf.rect(inner_x, faixa_y, inner_w, faixa_h, style="F")
 
         pdf.set_text_color(255, 255, 255)
-        pdf.set_font("Helvetica", "B", max(10, int(19 * escala)))
-        pdf.set_xy(inner_x, faixa_y + (2.5 * escala))
-        pdf.cell(inner_w, 10.0 * escala, _texto_latin1("PROMOÇÃO"), align="C")
+        pdf.set_font("Helvetica", "B", max(9, int(17 * escala)))
+        pdf.set_xy(inner_x, faixa_y + (2.0 * escala))
+        pdf.cell(inner_w, 9.5 * escala, _texto_latin1("APROVEITE!"), align="C")
 
-        selo_h = 10.5 * escala
-        selo_y = faixa_y + faixa_h + (3.0 * escala)
+        # Selo % OFF (canto superior direito abaixo da faixa)
         desconto_pct = int(round(float(item.get("Desconto_Pct") or 0)))
-
+        selo_h = 8.5 * escala
+        selo_y = faixa_y + faixa_h + (2.0 * escala)
         if desconto_pct > 0:
-            selo_w = 34.0 * escala
+            selo_w = 28.0 * escala
             selo_x = inner_x + inner_w - selo_w
             pdf.set_fill_color(250, 204, 21)
             pdf.rect(selo_x, selo_y, selo_w, selo_h, style="F")
-
             pdf.set_text_color(17, 24, 39)
-            pdf.set_font("Helvetica", "B", max(8, int(13 * escala)))
-            pdf.set_xy(selo_x, selo_y + (1.5 * escala))
-            pdf.cell(selo_w, 7.5 * escala, _texto_latin1(f"{desconto_pct}% OFF"), align="C")
+            pdf.set_font("Helvetica", "B", max(7, int(11 * escala)))
+            pdf.set_xy(selo_x, selo_y + (1.0 * escala))
+            pdf.cell(selo_w, 6.5 * escala, _texto_latin1(f"{desconto_pct}% OFF"), align="C")
 
-        nome_prod = str(item["Produto"]).strip().upper()
-        if len(nome_prod) > 44:
-            nome_prod = nome_prod[:41] + "..."
-        fonte_base = 15 if len(nome_prod) <= 22 else 12.5
+        # 2. Descrição do produto no topo (centralizada e em destaque)
+        nome_prod = str(item.get("Produto") or "").strip().upper()
+        if len(nome_prod) > 48:
+            nome_prod = nome_prod[:45] + "..."
+        fonte_nome = 14.5 if len(nome_prod) <= 22 else 11.5
 
-        nome_y = selo_y + selo_h + (4.5 * escala)
+        nome_y = selo_y + (selo_h + 2.0 * escala if desconto_pct > 0 else 2.5 * escala)
         pdf.set_text_color(17, 24, 39)
-        pdf.set_font("Helvetica", "B", max(9, fonte_base * escala))
+        pdf.set_font("Helvetica", "B", max(8, fonte_nome * escala))
         pdf.set_xy(inner_x, nome_y)
-        pdf.multi_cell(inner_w, 6.2 * escala, _texto_latin1(nome_prod), align="C")
+        pdf.multi_cell(inner_w, 5.4 * escala, _texto_latin1(nome_prod), align="C")
 
+        # 3. Preço gigante no centro (R$ menor à esquerda + valor grande + CADA abaixo)
         preco_de = float(item.get("Preco_De") or 0.0)
         preco_por = float(item.get("Preco_Por") or 0.0)
 
-        de_y = y0 + (altura_celula * 0.56)
+        de_y = y0 + (altura_celula * 0.44)
         if preco_de > 0 and preco_de > preco_por:
             texto_de = f"DE R$ {preco_de:,.2f}".replace(".", ",")
             pdf.set_text_color(107, 114, 128)
-            pdf.set_font("Helvetica", "B", max(9, int(13 * escala)))
+            pdf.set_font("Helvetica", "B", max(7, int(10.5 * escala)))
             pdf.set_xy(inner_x, de_y)
-            pdf.cell(inner_w, 6.5 * escala, _texto_latin1(texto_de), align="C")
+            pdf.cell(inner_w, 5.0 * escala, _texto_latin1(texto_de), align="C")
 
             largura_txt_de = pdf.get_string_width(_texto_latin1(texto_de))
             cx_de = inner_x + inner_w / 2.0
             pdf.set_draw_color(107, 114, 128)
-            pdf.set_line_width(0.45 * escala)
+            pdf.set_line_width(0.35 * escala)
             pdf.line(
                 cx_de - largura_txt_de / 2.0 - (1.0 * escala),
-                de_y + (3.3 * escala),
+                de_y + (2.5 * escala),
                 cx_de + largura_txt_de / 2.0 + (1.0 * escala),
-                de_y + (3.3 * escala),
+                de_y + (2.5 * escala),
             )
 
-        texto_por = f"POR R$ {preco_por:,.2f}".replace(".", ",") if preco_por > 0 else "OFERTA"
-        por_y = y0 + (altura_celula * 0.67)
-        pdf.set_text_color(217, 30, 24)
-        pdf.set_font("Helvetica", "B", max(14, int(27 * escala)))
-        pdf.set_xy(inner_x, por_y)
-        pdf.cell(inner_w, 13.0 * escala, _texto_latin1(texto_por), align="C")
+        valor_str = f"{preco_por:,.2f}".replace(".", ",") if preco_por > 0 else "OFERTA"
+        por_y = y0 + (altura_celula * 0.52)
+
+        pdf.set_text_color(17, 24, 39)
+        pdf.set_font("Helvetica", "B", max(18, int(36 * escala)))
+        larg_val = pdf.get_string_width(_texto_latin1(valor_str))
+
+        pdf.set_font("Helvetica", "B", max(8, int(12 * escala)))
+        larg_rs = pdf.get_string_width("R$ ") if preco_por > 0 else 0
+
+        bloco_preco_w = larg_rs + larg_val
+        start_x_preco = inner_x + (inner_w - bloco_preco_w) / 2.0
+
+        if preco_por > 0:
+            pdf.set_font("Helvetica", "B", max(8, int(12 * escala)))
+            pdf.set_xy(start_x_preco, por_y + (3.2 * escala))
+            pdf.cell(larg_rs, 6.0 * escala, "R$ ", align="L")
+
+        pdf.set_font("Helvetica", "B", max(18, int(36 * escala)))
+        pdf.set_xy(start_x_preco + larg_rs, por_y)
+        pdf.cell(larg_val, 15.0 * escala, _texto_latin1(valor_str), align="L")
+
+        if preco_por > 0:
+            pdf.set_font("Helvetica", "B", max(7, int(9.5 * escala)))
+            pdf.set_xy(inner_x, por_y + (14.5 * escala))
+            pdf.cell(inner_w, 4.5 * escala, "CADA", align="C")
+
+        # 4. Rodapé direito: Código de barras bipável + EAN + Código Reduzido
+        ean_item = str(item.get("EAN") or "").strip()
+        cod_red_item = str(item.get("Código Reduzido") or "").strip()
+
+        bc_w = 34.0 * escala
+        bc_h = 9.0 * escala
+        bc_x = inner_x + inner_w - bc_w
+        bc_y = y0 + altura_celula - (18.5 * escala)
+
+        caminho_bc = gerar_imagem_barcode_temp(ean_item)
+        if caminho_bc and os.path.exists(caminho_bc):
+            try:
+                pdf.image(caminho_bc, x=bc_x, y=bc_y, w=bc_w, h=bc_h)
+            finally:
+                try:
+                    os.remove(caminho_bc)
+                except Exception:
+                    pass
+
+        pdf.set_text_color(17, 24, 39)
+        pdf.set_font("Helvetica", "", max(5, int(6.5 * escala)))
+        if ean_item:
+            pdf.set_xy(bc_x, bc_y + bc_h + (0.6 * escala))
+            pdf.cell(bc_w, 3.0 * escala, _texto_latin1(ean_item), align="C")
+
+        if cod_red_item:
+            pdf.set_font("Helvetica", "B", max(5, int(6.5 * escala)))
+            pdf.set_xy(bc_x, bc_y + bc_h + (3.6 * escala))
+            pdf.cell(bc_w, 3.0 * escala, _texto_latin1(f"COD. {cod_red_item}"), align="C")
 
     saida = pdf.output(dest="S")
     if isinstance(saida, str):
@@ -4751,6 +4836,8 @@ if dados_processados:
                 linhas_iniciais_etq.append({
                     "Imprimir": True,
                     "Setor": r["Setor"],
+                    "EAN": str(r.get("EAN") or ""),
+                    "Código Reduzido": str(r.get("Código Reduzido") or ""),
                     "Produto": r["Produto"],
                     "Preco_De": float(r["Preco_De"]),
                     "Preco_Por": float(r["Preco_Por"]),
@@ -4797,6 +4884,8 @@ if dados_processados:
                     qtd_copias = max(1, int(row_e["Cópias"] or 1))
                     item_final_etq = {
                         "Produto": str(row_e["Produto"]).strip() or "PRODUTO EM OFERTA",
+                        "EAN": str(row_e.get("EAN") or "").strip(),
+                        "Código Reduzido": str(row_e.get("Código Reduzido") or "").strip(),
                         "Preco_De": p_de,
                         "Preco_Por": p_por,
                         "Desconto_Pct": pct_val,
