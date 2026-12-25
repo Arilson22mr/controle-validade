@@ -2968,7 +2968,7 @@ def ler_xml_nfe(arquivo_bytes):
             if nome:
                 itens.append({
                     "Importar": True,
-                    "Setor": "Geral",
+                    "Setor": classificar_setor_automatico(nome),
                     "EAN": ean,
                     "Produto": nome,
                     "Lote": lote,
@@ -3808,7 +3808,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                     elif "longa vida" in setor_low or "uht" in setor_low:
                         icone_q = "🧃"
                     elif "massas" in setor_low or "molhos" in setor_low:
-                        icone_q = "🍝"                   
+                        icone_q = "🍝"
                     elif "mercearia" in setor_low:
                         icone_q = "🛒"
                     else:
