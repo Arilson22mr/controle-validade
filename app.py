@@ -3735,138 +3735,138 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
             else:
                 badge_princ = '<span class="vp-badge-ok">NO PRAZO</span>'
 
-                # --- CARD CABEÇALHO COMPACTO (FOTO + NOME + CÓDIGOS) ---
-                ean_limpo_q = str(ean_prod_q).strip()
-                foto_url_q = (
-                        lote_principal.get("imagem_url")
-                        or lote_principal.get("foto_url")
-                        or mapa_ean_para_img.get(ean_limpo_q, "")
+            # --- CARD CABEÇALHO COMPACTO (FOTO + NOME + CÓDIGOS) ---
+            ean_limpo_q = str(ean_prod_q).strip()
+            foto_url_q = (
+                    lote_principal.get("imagem_url")
+                    or lote_principal.get("foto_url")
+                    or mapa_ean_para_img.get(ean_limpo_q, "")
+            )
+
+            # Se ainda não tiver foto salva, busca automaticamente e salva no catalogo_ean
+            if not foto_url_q and ean_limpo_q and ean_limpo_q.isdigit():
+                info_foto = buscar_produto_por_ean(ean_limpo_q, buscar_foto=True)
+                foto_url_q = info_foto.get("imagem_url") or ""
+                if foto_url_q:
+                    mapa_ean_para_img[ean_limpo_q] = foto_url_q
+
+            if foto_url_q:
+                foto_html_q = (
+                    f'<img src="{foto_url_q}" '
+                    f'style="width: 68px; height: 68px; object-fit: contain; border-radius: 10px; '
+                    f'background: #FFFFFF; padding: 4px; border: 1px solid #334155;" />'
+                )
+            else:
+                nome_low = str(nome_prod_q or "").lower()
+                setor_low = str(setor_prod_q or "").lower()
+
+                # 1. Ícones específicos pelo NOME do produto (prioridade)
+                if any(p in nome_low for p in ["café", "cafe", "cappuccino"]):
+                    icone_q = "☕"
+                elif any(p in nome_low for p in ["leite", "iogurt", "danone", "yakult"]):
+                    icone_q = "🥛"
+                elif any(p in nome_low for p in
+                         ["queij", "mussarela", "muçarela", "requeij", "manteig", "margarin"]):
+                    icone_q = "🧀"
+                elif any(p in nome_low for p in ["arroz", "feij", "aveia", "granola", "farinh"]):
+                    icone_q = "🌾"
+                elif any(p in nome_low for p in ["macarr", "lamen", "lámen", "miojo", "espaguete"]):
+                    icone_q = "🍝"
+                elif any(p in nome_low for p in ["biscoit", "bolach", "cookie", "wafer"]):
+                    icone_q = "🍪"
+                elif any(p in nome_low for p in ["chocolat", "achocolat", "toddy", "nescau"]):
+                    icone_q = "🍫"
+                elif any(p in nome_low for p in ["pão", "pao", "bisnaguinha", "torrad", "croissant"]):
+                    icone_q = "🍞"
+                elif any(p in nome_low for p in ["bolo", "panetone"]):
+                    icone_q = "🍰"
+                elif any(p in nome_low for p in ["cervej", "chopp"]):
+                    icone_q = "🍺"
+                elif any(p in nome_low for p in ["vinho"]):
+                    icone_q = "🍷"
+                elif any(p in nome_low for p in
+                         ["refri", "coca", "guaran", "fanta", "sprite", "suco", "energét", "energet", "água",
+                          "agua"]):
+                    icone_q = "🥤"
+                elif any(p in nome_low for p in ["óleo", "oleo", "azeite"]):
+                    icone_q = "🫒"
+                elif any(p in nome_low for p in ["açúc", "acuc", "sal "]):
+                    icone_q = "🧂"
+
+                # 2. Fallback por SETOR
+                elif "hortifr" in setor_low or "flv" in setor_low:
+                    icone_q = "🥬"
+                elif "padaria" in setor_low:
+                    icone_q = "🥖"
+                elif "açoug" in setor_low or "acoug" in setor_low or "peix" in setor_low:
+                    icone_q = "🥩"
+                elif "frio" in setor_low or "latic" in setor_low:
+                    icone_q = "🧀"
+                elif "congelad" in setor_low:
+                    icone_q = "❄️"
+                elif "bebid" in setor_low:
+                    icone_q = "🥤"
+                elif "higien" in setor_low or "perfum" in setor_low:
+                    icone_q = "🧼"
+                elif "limpez" in setor_low:
+                    icone_q = "🧹"
+                elif "pet" in setor_low:
+                    icone_q = "🐾"
+                elif "bebê" in setor_low or "bebe" in setor_low or "infantil" in setor_low:
+                    icone_q = "👶"
+                elif "utilidad" in setor_low or "bazar" in setor_low:
+                    icone_q = "🏠"
+                elif "automotiv" in setor_low:
+                    icone_q = "🚗"
+                elif "café" in setor_low or "cafe" in setor_low or "chá" in setor_low:
+                    icone_q = "☕"
+                elif "leite em pó" in setor_low or "matin" in setor_low:
+                    icone_q = "🥣"
+                elif "longa vida" in setor_low or "uht" in setor_low:
+                    icone_q = "🧃"
+                elif "massas" in setor_low or "molhos" in setor_low:
+                    icone_q = "🍝"
+                elif "mercearia" in setor_low:
+                    icone_q = "🛒"
+                else:
+                    icone_q = "📦"
+
+                foto_html_q = (
+                    '<div style="width: 68px; height: 68px; border-radius: 10px; '
+                    'background: #1E293B; border: 1px solid #334155; display: flex; '
+                    f'align-items: center; justify-content: center; font-size: 28px;">{icone_q}</div>'
                 )
 
-                # Se ainda não tiver foto salva, busca automaticamente e salva no catalogo_ean
-                if not foto_url_q and ean_limpo_q and ean_limpo_q.isdigit():
-                    info_foto = buscar_produto_por_ean(ean_limpo_q, buscar_foto=True)
-                    foto_url_q = info_foto.get("imagem_url") or ""
-                    if foto_url_q:
-                        mapa_ean_para_img[ean_limpo_q] = foto_url_q
-
-                if foto_url_q:
-                    foto_html_q = (
-                        f'<img src="{foto_url_q}" '
-                        f'style="width: 68px; height: 68px; object-fit: contain; border-radius: 10px; '
-                        f'background: #FFFFFF; padding: 4px; border: 1px solid #334155;" />'
-                    )
-                else:
-                    nome_low = str(nome_prod_q or "").lower()
-                    setor_low = str(setor_prod_q or "").lower()
-
-                    # 1. Ícones específicos pelo NOME do produto (prioridade)
-                    if any(p in nome_low for p in ["café", "cafe", "cappuccino"]):
-                        icone_q = "☕"
-                    elif any(p in nome_low for p in ["leite", "iogurt", "danone", "yakult"]):
-                        icone_q = "🥛"
-                    elif any(p in nome_low for p in
-                             ["queij", "mussarela", "muçarela", "requeij", "manteig", "margarin"]):
-                        icone_q = "🧀"
-                    elif any(p in nome_low for p in ["arroz", "feij", "aveia", "granola", "farinh"]):
-                        icone_q = "🌾"
-                    elif any(p in nome_low for p in ["macarr", "lamen", "lámen", "miojo", "espaguete"]):
-                        icone_q = "🍝"
-                    elif any(p in nome_low for p in ["biscoit", "bolach", "cookie", "wafer"]):
-                        icone_q = "🍪"
-                    elif any(p in nome_low for p in ["chocolat", "achocolat", "toddy", "nescau"]):
-                        icone_q = "🍫"
-                    elif any(p in nome_low for p in ["pão", "pao", "bisnaguinha", "torrad", "croissant"]):
-                        icone_q = "🍞"
-                    elif any(p in nome_low for p in ["bolo", "panetone"]):
-                        icone_q = "🍰"
-                    elif any(p in nome_low for p in ["cervej", "chopp"]):
-                        icone_q = "🍺"
-                    elif any(p in nome_low for p in ["vinho"]):
-                        icone_q = "🍷"
-                    elif any(p in nome_low for p in
-                             ["refri", "coca", "guaran", "fanta", "sprite", "suco", "energét", "energet", "água",
-                              "agua"]):
-                        icone_q = "🥤"
-                    elif any(p in nome_low for p in ["óleo", "oleo", "azeite"]):
-                        icone_q = "🫒"
-                    elif any(p in nome_low for p in ["açúc", "acuc", "sal "]):
-                        icone_q = "🧂"
-
-                    # 2. Fallback por SETOR
-                    elif "hortifr" in setor_low or "flv" in setor_low:
-                        icone_q = "🥬"
-                    elif "padaria" in setor_low:
-                        icone_q = "🥖"
-                    elif "açoug" in setor_low or "acoug" in setor_low or "peix" in setor_low:
-                        icone_q = "🥩"
-                    elif "frio" in setor_low or "latic" in setor_low:
-                        icone_q = "🧀"
-                    elif "congelad" in setor_low:
-                        icone_q = "❄️"
-                    elif "bebid" in setor_low:
-                        icone_q = "🥤"
-                    elif "higien" in setor_low or "perfum" in setor_low:
-                        icone_q = "🧼"
-                    elif "limpez" in setor_low:
-                        icone_q = "🧹"
-                    elif "pet" in setor_low:
-                        icone_q = "🐾"
-                    elif "bebê" in setor_low or "bebe" in setor_low or "infantil" in setor_low:
-                        icone_q = "👶"
-                    elif "utilidad" in setor_low or "bazar" in setor_low:
-                        icone_q = "🏠"
-                    elif "automotiv" in setor_low:
-                        icone_q = "🚗"
-                    elif "café" in setor_low or "cafe" in setor_low or "chá" in setor_low:
-                        icone_q = "☕"
-                    elif "leite em pó" in setor_low or "matin" in setor_low:
-                        icone_q = "🥣"
-                    elif "longa vida" in setor_low or "uht" in setor_low:
-                        icone_q = "🧃"
-                    elif "massas" in setor_low or "molhos" in setor_low:
-                        icone_q = "🍝"
-                    elif "mercearia" in setor_low:
-                        icone_q = "🛒"
-                    else:
-                        icone_q = "📦"
-
-                    foto_html_q = (
-                        '<div style="width: 68px; height: 68px; border-radius: 10px; '
-                        'background: #1E293B; border: 1px solid #334155; display: flex; '
-                        f'align-items: center; justify-content: center; font-size: 28px;">{icone_q}</div>'
-                    )
-
-                st.markdown(
-                    f"""
-                            <div class="vp-card" style="margin-top:8px; display:flex; gap:14px; align-items:center;">
-                                <div style="flex-shrink:0;">{foto_html_q}</div>
-                                <div style="flex:1; min-width:0;">
-                                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
-                                        <div style="font-size:1.05rem; font-weight:800; color:#F3F4F6; line-height:1.25; word-break:break-word;">
-                                            {nome_prod_q}
-                                        </div>
-                                        <div style="flex-shrink:0;">{badge_princ}</div>
+            st.markdown(
+                f"""
+                        <div class="vp-card" style="margin-top:8px; display:flex; gap:14px; align-items:center;">
+                            <div style="flex-shrink:0;">{foto_html_q}</div>
+                            <div style="flex:1; min-width:0;">
+                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
+                                    <div style="font-size:1.05rem; font-weight:800; color:#F3F4F6; line-height:1.25; word-break:break-word;">
+                                        {nome_prod_q}
                                     </div>
-                                    <div style="display:flex; gap:20px; flex-wrap:wrap; font-size:0.8rem;">
-                                        <div>
-                                            <div style="color:#94A3B8; font-size:0.7rem;">Cód. reduzido</div>
-                                            <div style="color:#E2E8F0; font-weight:700;">{cod_reduzido_q}</div>
-                                        </div>
-                                        <div>
-                                            <div style="color:#94A3B8; font-size:0.7rem;">Cód. barras</div>
-                                            <div style="color:#E2E8F0; font-weight:700;">{ean_prod_q}</div>
-                                        </div>
-                                        <div>
-                                            <div style="color:#94A3B8; font-size:0.7rem;">Setor</div>
-                                            <div style="color:#E2E8F0; font-weight:700;">{setor_prod_q}</div>
-                                        </div>
+                                    <div style="flex-shrink:0;">{badge_princ}</div>
+                                </div>
+                                <div style="display:flex; gap:20px; flex-wrap:wrap; font-size:0.8rem;">
+                                    <div>
+                                        <div style="color:#94A3B8; font-size:0.7rem;">Cód. reduzido</div>
+                                        <div style="color:#E2E8F0; font-weight:700;">{cod_reduzido_q}</div>
+                                    </div>
+                                    <div>
+                                        <div style="color:#94A3B8; font-size:0.7rem;">Cód. barras</div>
+                                        <div style="color:#E2E8F0; font-weight:700;">{ean_prod_q}</div>
+                                    </div>
+                                    <div>
+                                        <div style="color:#94A3B8; font-size:0.7rem;">Setor</div>
+                                        <div style="color:#E2E8F0; font-weight:700;">{setor_prod_q}</div>
                                     </div>
                                 </div>
                             </div>
-                            """,
-                    unsafe_allow_html=True,
-                )
+                        </div>
+                        """,
+                unsafe_allow_html=True,
+            )
 
             aba_q_preco, aba_q_estoque, aba_q_baixa = st.tabs([
                 "💲 PREÇO",
