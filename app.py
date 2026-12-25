@@ -2535,39 +2535,6 @@ def listar_catalogo_ean():
 import time
 
 def buscar_imagem_fallback(nome_produto, ean=""):
-    """Fallback gratuito com proteção contra rate limit (intervalo + memória de falhas)."""
-    termo = f"{nome_produto} {ean} embalagem".strip()
-    if not termo:
-        return ""
-
-    # Evita repetir busca para itens que já falharam nesta sessão
-    cache_falhas = st.session_state.setdefault("eans_sem_foto_fallback", set())
-    chave = str(ean or nome_produto).strip().lower()
-    if chave in cache_falhas:
-        return ""
-
-    # Controla o intervalo mínimo entre buscas (evita rajadas simultâneas)
-    agora = time.time()
-    ultimo = st.session_state.get("ultimo_req_ddg", 0.0)
-    if agora - ultimo < 2.0:
-        time.sleep(2.0 - (agora - ultimo))
-
-    st.session_state["ultimo_req_ddg"] = time.time()
-
-    try:
-        from duckduckgo_search import DDGS
-        with DDGS() as ddgs:
-            resultados = list(ddgs.images(termo, max_results=3))
-            for r in resultados:
-                url = str(r.get("image") or "").strip()
-                if url.startswith("http"):
-                    return url
-    except Exception as e:
-        st.caption(f"Erro DDG: {e}")
-        cache_falhas.add(chave)
-        return ""
-
-    cache_falhas.add(chave)
     return ""
 
 def buscar_produto_por_ean(ean, buscar_foto=True):
@@ -3736,10 +3703,38 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                         f'background: #FFFFFF; padding: 4px; border: 1px solid #334155;" />'
                     )
                 else:
+                    texto_busca_q = f"{nome_prod_q} {setor_prod_q}".lower()
+
+                    if any(p in texto_busca_q for p in
+                           ["arroz", "feij", "macarr", "açúc", "acuc", "café", "cafe", "óleo", "oleo", "farinh", "sal",
+                            "mercearia", "grão"]):
+                        icone_q = "🌾"
+                    elif any(p in texto_busca_q for p in
+                             ["leite", "queij", "iogurt", "manteig", "requeij", "frios", "presunt", "latic"]):
+                        icone_q = "🥛"
+                    elif any(p in texto_busca_q for p in
+                             ["sab", "deterg", "desinf", "água sanit", "amaciant", "limp", "esponj"]):
+                        icone_q = "🧴"
+                    elif any(p in texto_busca_q for p in
+                             ["refri", "suco", "água", "agua", "cervej", "vinho", "energ", "bebid"]):
+                        icone_q = "🥤"
+                    elif any(p in texto_busca_q for p in
+                             ["pão", "pao", "bolo", "biscoit", "bolach", "torrad", "padaria"]):
+                        icone_q = "🍞"
+                    elif any(p in texto_busca_q for p in ["carn", "frang", "peix", "lingui", "bife", "açoug", "acoug"]):
+                        icone_q = "🥩"
+                    elif any(p in texto_busca_q for p in
+                             ["shamp", "condic", "pasta", "escov", "papel hig", "frald", "higien", "perfum"]):
+                        icone_q = "🧼"
+                    elif any(p in texto_busca_q for p in ["horti", "frut", "verd", "legum", "flore"]):
+                        icone_q = "🍎"
+                    else:
+                        icone_q = "📦"
+
                     foto_html_q = (
                         '<div style="width: 68px; height: 68px; border-radius: 10px; '
                         'background: #1E293B; border: 1px solid #334155; display: flex; '
-                        'align-items: center; justify-content: center; font-size: 28px;">📦</div>'
+                        f'align-items: center; justify-content: center; font-size: 28px;">{icone_q}</div>'
                     )
 
                 st.markdown(
