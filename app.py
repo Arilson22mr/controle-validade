@@ -3093,12 +3093,15 @@ def atualizar_produto(prod_id, nome, lote, qtd, preco_custo, validade, preco_ven
             dados_fallback.pop("ean", None)
             supabase.table("produtos").update(dados_fallback).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
 
+    _listar_produtos_cache.clear()
+
     if ean_limpo:
         try:
             supabase.table("catalogo_ean").upsert({
                 "ean": ean_limpo,
                 "nome_produto": nome.strip()
             }).execute()
+            listar_catalogo_ean.clear()
         except Exception:
             pass
 
@@ -3222,6 +3225,8 @@ def dar_baixa_produto(dados_item, qtd_baixa, motivo_baixa, observacao=""):
     else:
         nova_qtd = qtd_atual - qtd_baixa
         supabase.table("produtos").update({"quantidade": nova_qtd}).eq("id", prod_id).eq("loja_id", LOJA_ID).execute()
+
+    _listar_produtos_cache.clear()
 
     prefixo_meta = f"Setor: {setor_item} | " + (f"EAN: {ean_item} | " if ean_item else "")
     detalhes_finais = prefixo_meta + (observacao.strip() or f"Restante no lote: {max(0, qtd_atual - qtd_baixa)}")
