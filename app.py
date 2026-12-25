@@ -4072,6 +4072,7 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
     st.session_state.setdefault("serie_contador", 0)
     st.session_state.setdefault("serie_ultimo_ean", "")
     st.session_state.setdefault("serie_limpar_pendente", False)
+    st.session_state.setdefault("scanner_rapido_ativo", False)
 
     if st.session_state["serie_limpar_pendente"]:
         st.session_state["input_ean_serie"] = ""
@@ -4082,7 +4083,9 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         st.session_state["num_custo_serie"] = 0.0
         st.session_state["num_venda_serie"] = 0.0
         st.session_state["serie_ultimo_ean"] = ""
+        st.session_state["scanner_rapido_ativo"] = False
         st.session_state["serie_limpar_pendente"] = False
+
 
     def _serie_add_qtd(delta):
         st.session_state["num_qtd_serie"] = max(1, int(st.session_state["num_qtd_serie"]) + delta)
@@ -4106,13 +4109,27 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
     if st.session_state["serie_contador"] > 0:
         st.success(f"🚀 {st.session_state['serie_contador']} lote(s) bipado(s) nesta sessão!")
 
-    ean_serie = st.text_input(
-        "1. Bipe ou digite o EAN:",
-        key="input_ean_serie",
-        placeholder="Aponte o leitor Bluetooth ou digite o código...",
-    ).strip()
+    col_er1, col_er2 = st.columns([2.6, 1.4])
+    with col_er1:
+        ean_serie = st.text_input(
+            "1. Bipe ou digite o EAN:",
+            key="input_ean_serie",
+            placeholder="Aponte o leitor Bluetooth ou digite o código...",
+        ).strip()
+    with col_er2:
+        st.write("")
+        st.write("")
+        lbl_cam_r = "⏹️ Fechar Câmera" if st.session_state["scanner_rapido_ativo"] else "📷 Bipar Item"
+        if st.button(
+                lbl_cam_r,
+                key="btn_cam_rapido",
+                use_container_width=True,
+                type="secondary" if st.session_state["scanner_rapido_ativo"] else "primary",
+        ):
+            st.session_state["scanner_rapido_ativo"] = not st.session_state["scanner_rapido_ativo"]
+            st.rerun()
 
-    if st.toggle("📷 Usar câmera no Modo Ultrarrápido", key="toggle_cam_rapido"):
+    if st.session_state["scanner_rapido_ativo"]:
         renderizar_leitor_ao_vivo(
             alvo_placeholder="leitor bluetooth ou digite o código",
             widget_id="reader_rapido"
