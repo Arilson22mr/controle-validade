@@ -3693,8 +3693,6 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                     foto_url_q = info_foto.get("imagem_url") or ""
                     if foto_url_q:
                         mapa_ean_para_img[ean_limpo_q] = foto_url_q
-                    else:
-                        st.caption(f"Debug foto: nenhum link retornado para {ean_limpo_q}")
 
                 if foto_url_q:
                     foto_html_q = (
@@ -3703,31 +3701,69 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                         f'background: #FFFFFF; padding: 4px; border: 1px solid #334155;" />'
                     )
                 else:
-                    texto_busca_q = f"{nome_prod_q} {setor_prod_q}".lower()
+                    nome_low = str(nome_prod_q or "").lower()
+                    setor_low = str(setor_prod_q or "").lower()
 
-                    if any(p in texto_busca_q for p in
-                           ["arroz", "feij", "macarr", "açúc", "acuc", "café", "cafe", "óleo", "oleo", "farinh", "sal",
-                            "mercearia", "grão"]):
-                        icone_q = "🌾"
-                    elif any(p in texto_busca_q for p in
-                             ["leite", "queij", "iogurt", "manteig", "requeij", "frios", "presunt", "latic"]):
+                    # 1. Ícones específicos pelo NOME do produto (prioridade)
+                    if any(p in nome_low for p in ["café", "cafe", "cappuccino"]):
+                        icone_q = "☕"
+                    elif any(p in nome_low for p in ["leite", "iogurt", "danone", "yakult"]):
                         icone_q = "🥛"
-                    elif any(p in texto_busca_q for p in
-                             ["sab", "deterg", "desinf", "água sanit", "amaciant", "limp", "esponj"]):
-                        icone_q = "🧴"
-                    elif any(p in texto_busca_q for p in
-                             ["refri", "suco", "água", "agua", "cervej", "vinho", "energ", "bebid"]):
-                        icone_q = "🥤"
-                    elif any(p in texto_busca_q for p in
-                             ["pão", "pao", "bolo", "biscoit", "bolach", "torrad", "padaria"]):
+                    elif any(p in nome_low for p in
+                             ["queij", "mussarela", "muçarela", "requeij", "manteig", "margarin"]):
+                        icone_q = "🧀"
+                    elif any(p in nome_low for p in ["arroz", "feij", "aveia", "granola", "farinh"]):
+                        icone_q = "🌾"
+                    elif any(p in nome_low for p in ["macarr", "lamen", "lámen", "miojo", "espaguete"]):
+                        icone_q = "🍝"
+                    elif any(p in nome_low for p in ["biscoit", "bolach", "cookie", "wafer"]):
+                        icone_q = "🍪"
+                    elif any(p in nome_low for p in ["chocolat", "achocolat", "toddy", "nescau"]):
+                        icone_q = "🍫"
+                    elif any(p in nome_low for p in ["pão", "pao", "bisnaguinha", "torrad", "croissant"]):
                         icone_q = "🍞"
-                    elif any(p in texto_busca_q for p in ["carn", "frang", "peix", "lingui", "bife", "açoug", "acoug"]):
+                    elif any(p in nome_low for p in ["bolo", "panetone"]):
+                        icone_q = "🍰"
+                    elif any(p in nome_low for p in ["cervej", "chopp"]):
+                        icone_q = "🍺"
+                    elif any(p in nome_low for p in ["vinho"]):
+                        icone_q = "🍷"
+                    elif any(p in nome_low for p in
+                             ["refri", "coca", "guaran", "fanta", "sprite", "suco", "energét", "energet", "água",
+                              "agua"]):
+                        icone_q = "🥤"
+                    elif any(p in nome_low for p in ["óleo", "oleo", "azeite"]):
+                        icone_q = "🫒"
+                    elif any(p in nome_low for p in ["açúc", "acuc", "sal "]):
+                        icone_q = "🧂"
+
+                    # 2. Fallback por SETOR
+                    elif "hortifr" in setor_low or "flv" in setor_low:
+                        icone_q = "🥬"
+                    elif "padaria" in setor_low:
+                        icone_q = "🥖"
+                    elif "açoug" in setor_low or "acoug" in setor_low or "peix" in setor_low:
                         icone_q = "🥩"
-                    elif any(p in texto_busca_q for p in
-                             ["shamp", "condic", "pasta", "escov", "papel hig", "frald", "higien", "perfum"]):
+                    elif "frio" in setor_low or "latic" in setor_low:
+                        icone_q = "🧀"
+                    elif "congelad" in setor_low:
+                        icone_q = "❄️"
+                    elif "bebid" in setor_low:
+                        icone_q = "🥤"
+                    elif "higien" in setor_low or "perfum" in setor_low:
                         icone_q = "🧼"
-                    elif any(p in texto_busca_q for p in ["horti", "frut", "verd", "legum", "flore"]):
-                        icone_q = "🍎"
+                    elif "limpez" in setor_low:
+                        icone_q = "🧹"
+                    elif "pet" in setor_low:
+                        icone_q = "🐾"
+                    elif "bebê" in setor_low or "bebe" in setor_low or "infantil" in setor_low:
+                        icone_q = "👶"
+                    elif "utilidad" in setor_low or "bazar" in setor_low:
+                        icone_q = "🏠"
+                    elif "automotiv" in setor_low:
+                        icone_q = "🚗"
+                    elif "mercearia" in setor_low:
+                        icone_q = "🛒"
                     else:
                         icone_q = "📦"
 
