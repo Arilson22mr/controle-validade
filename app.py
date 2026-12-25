@@ -3713,11 +3713,20 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                 badge_princ = '<span class="vp-badge-ok">NO PRAZO</span>'
 
                 # --- CARD CABEÇALHO COMPACTO (FOTO + NOME + CÓDIGOS) ---
+                ean_limpo_q = str(ean_prod_q).strip()
                 foto_url_q = (
                         lote_principal.get("imagem_url")
                         or lote_principal.get("foto_url")
-                        or mapa_ean_para_img.get(str(ean_prod_q).strip(), "")
+                        or mapa_ean_para_img.get(ean_limpo_q, "")
                 )
+
+                # Se ainda não tiver foto salva, busca automaticamente e salva no catalogo_ean
+                if not foto_url_q and ean_limpo_q and ean_limpo_q.isdigit():
+                    info_foto = buscar_produto_por_ean(ean_limpo_q, buscar_foto=True)
+                    foto_url_q = info_foto.get("imagem_url") or ""
+                    if foto_url_q:
+                        mapa_ean_para_img[ean_limpo_q] = foto_url_q
+
                 if foto_url_q:
                     foto_html_q = (
                         f'<img src="{foto_url_q}" '
