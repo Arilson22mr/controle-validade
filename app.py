@@ -4062,17 +4062,40 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
         "bipe o código → ajuste Qtd e Validade nos botões grandes → salve e já vai pro próximo."
     )
 
-    st.session_state.setdefault("serie_ean", "")
-    st.session_state.setdefault("serie_qtd", 1)
-    st.session_state.setdefault("serie_validade", date.today() + timedelta(days=30))
+    st.session_state.setdefault("input_ean_serie", "")
+    st.session_state.setdefault("input_nome_serie", "")
+    st.session_state.setdefault("input_lote_serie", "-")
+    st.session_state.setdefault("num_qtd_serie", 1)
+    st.session_state.setdefault("date_val_serie", date.today() + timedelta(days=30))
+    st.session_state.setdefault("num_custo_serie", 0.0)
+    st.session_state.setdefault("num_venda_serie", 0.0)
     st.session_state.setdefault("serie_contador", 0)
+    st.session_state.setdefault("serie_ultimo_ean", "")
+
+    def _serie_add_qtd(delta):
+        st.session_state["num_qtd_serie"] = max(1, int(st.session_state["num_qtd_serie"]) + delta)
+
+    def _serie_reset_qtd():
+        st.session_state["num_qtd_serie"] = 1
+
+    def _serie_set_val(dias):
+        st.session_state["date_val_serie"] = date.today() + timedelta(days=dias)
+
+    def _serie_reset_tudo():
+        st.session_state["input_ean_serie"] = ""
+        st.session_state["input_nome_serie"] = ""
+        st.session_state["input_lote_serie"] = "-"
+        st.session_state["num_qtd_serie"] = 1
+        st.session_state["date_val_serie"] = date.today() + timedelta(days=30)
+        st.session_state["num_custo_serie"] = 0.0
+        st.session_state["num_venda_serie"] = 0.0
+        st.session_state["serie_ultimo_ean"] = ""
 
     if st.session_state["serie_contador"] > 0:
         st.success(f"🚀 {st.session_state['serie_contador']} lote(s) bipado(s) nesta sessão!")
 
     ean_serie = st.text_input(
         "1. Bipe ou digite o EAN:",
-        value=st.session_state["serie_ean"],
         key="input_ean_serie",
         placeholder="Aponte o leitor Bluetooth ou digite o código...",
     ).strip()
@@ -4083,117 +4106,99 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
             widget_id="reader_rapido"
         )
 
-    # Busca automática nos dados carregados pelo EAN (sem depender de `df`)
+    # Busca automática nos dados carregados pelo EAN
     produto_encontrado = None
-    _df_global = globals().get("df")
-    if "dados_processados" in globals() and dados_processados:
-        df_ref = pd.DataFrame(dados_processados)
-    elif isinstance(_df_global, pd.DataFrame):
-        df_ref = _df_global
-    else:
-        df_ref = pd.DataFrame()
+    if ean_serie and dados_processados:
+        for row in reversed(dados_processados):
+            if str(row.get("EAN") or "").strip() == ean_serie:
+                produto_encontrado = row
+                break
 
-    # Identifica o nome da coluna de EAN e de Setor disponíveis
-    col_ean = "EAN" if "EAN" in df_ref.columns else ("codigo_barras" if "codigo_barras" in df_ref.columns else None)
-    col_setor = "Setor" if "Setor" in df_ref.columns else ("setor" if "setor" in df_ref.columns else None)
+    # Preenche os campos apenas quando um EAN diferente for bipado/digitado
+    if ean_serie != st.session_state["serie_ultimo_ean"]:
+        st.session_state["serie_ultimo_ean"] = ean_serie
+        if produto_encontrado is not None:
+            st.session_state["input_nome_serie"] = str(produto_encontrado.get("Produto") or "")
+            st.session_state["num_custo_serie"] = float(produto_encontrado.get("Custo Unit. (R$)") or 0.0)
+            st.session_state["num_venda_serie"] = float(produto_encontrado.get("Preço Venda (R$)") or 0.0)
+            st_achado = str(produto_encontrado.get("Setor") or "🛒 Mercearia")
+            if st_achado in SETORES_PADRAO:
+                st.session_state["select_setor_serie"] = st_achado
+        elif ean_serie:
+            info_cat = buscar_produto_por_ean(ean_serie, buscar_foto=False)
+            if info_cat.get("nome"):
+                st.session_state["input_nome_serie"] = info_cat["nome"]
+                st.session_state["num_custo_serie"] = float(info_cat.get("preco_custo") or 0.0)
+                st.session_state["num_venda_serie"] = float(info_cat.get("preco_venda") or 0.0)
 
-    if ean_serie and not df_ref.empty and col_ean:
-        df_match = df_ref[df_ref[col_ean].astype(str).str.strip() == str(ean_serie).strip()]
-        if not df_match.empty:
-            produto_encontrado = df_match.iloc[-1]
-
-    if produto_encontrado is not None:
-        nome_padrao = str(produto_encontrado.get("Produto") or produto_encontrado.get("nome") or "")
-        setor_padrao = str(produto_encontrado.get("Setor") or produto_encontrado.get("setor") or "Mercearia")
-        custo_padrao = float(
-            produto_encontrado.get("Custo Unit.")
-            or produto_encontrado.get("preco_custo")
-            or 0.0
-        )
-        st.info(f"📦 Encontrado: **{nome_padrao}** | Setor: **{setor_padrao}**")
-    else:
-        nome_padrao = ""
-        setor_padrao = "Mercearia"
-        custo_padrao = 0.0
-        if ean_serie:
+    if ean_serie:
+        if produto_encontrado is not None:
+            st.info(f"📦 Encontrado: **{produto_encontrado.get('Produto')}** | Setor: **{produto_encontrado.get('Setor')}**")
+        else:
             st.warning("EAN novo (não encontrado no estoque). Preencha o nome uma vez abaixo.")
 
     c_s1, c_s2 = st.columns([2, 1])
     nome_serie = c_s1.text_input(
         "Produto:",
-        value=nome_padrao,
         key="input_nome_serie",
         placeholder="Nome do produto",
     )
 
-    setores_disp = (
-        sorted(list(df_ref[col_setor].dropna().astype(str).unique()))
-        if (not df_ref.empty and col_setor)
-        else ["Mercearia", "Pet Shop", "Automotivo"]
-    )
-    if setor_padrao not in setores_disp:
-        setores_disp.append(setor_padrao)
+    setores_disp = [s for s in SETORES_PADRAO if s != "Outro (digitar corredor...)"]
     setor_serie = c_s2.selectbox(
         "Setor:",
         options=setores_disp,
-        index=setores_disp.index(setor_padrao),
         key="select_setor_serie",
     )
 
     st.markdown("**2. Quantidade rápida:**")
     bq1, bq2, bq3, bq4, bq5 = st.columns(5)
-    if bq1.button("+1", key="serie_q1", use_container_width=True):
-        st.session_state["serie_qtd"] += 1
-    if bq2.button("+5", key="serie_q5", use_container_width=True):
-        st.session_state["serie_qtd"] += 5
-    if bq3.button("+10", key="serie_q10", use_container_width=True):
-        st.session_state["serie_qtd"] += 10
-    if bq4.button("-1", key="serie_qm1", use_container_width=True) and st.session_state["serie_qtd"] > 1:
-        st.session_state["serie_qtd"] -= 1
-    if bq5.button("Reset", key="serie_qr", use_container_width=True):
-        st.session_state["serie_qtd"] = 1
+    bq1.button("+1", key="serie_q1", use_container_width=True, on_click=_serie_add_qtd, args=(1,))
+    bq2.button("+5", key="serie_q5", use_container_width=True, on_click=_serie_add_qtd, args=(5,))
+    bq3.button("+10", key="serie_q10", use_container_width=True, on_click=_serie_add_qtd, args=(10,))
+    bq4.button("-1", key="serie_qm1", use_container_width=True, on_click=_serie_add_qtd, args=(-1,))
+    bq5.button("Reset", key="serie_qr", use_container_width=True, on_click=_serie_reset_qtd)
 
     qtd_serie = st.number_input(
         "Qtd selecionada:",
         min_value=1,
-        value=int(st.session_state["serie_qtd"]),
         step=1,
         key="num_qtd_serie",
     )
-    st.session_state["serie_qtd"] = int(qtd_serie)
 
     st.markdown("**3. Validade rápida (atalhos):**")
     bv1, bv2, bv3, bv4, bv5 = st.columns(5)
-    if bv1.button("+7d", key="serie_d7", use_container_width=True):
-        st.session_state["serie_validade"] = date.today() + timedelta(days=7)
-    if bv2.button("+15d", key="serie_d15", use_container_width=True):
-        st.session_state["serie_validade"] = date.today() + timedelta(days=15)
-    if bv3.button("+30d", key="serie_d30", use_container_width=True):
-        st.session_state["serie_validade"] = date.today() + timedelta(days=30)
-    if bv4.button("+60d", key="serie_d60", use_container_width=True):
-        st.session_state["serie_validade"] = date.today() + timedelta(days=60)
-    if bv5.button("+90d", key="serie_d90", use_container_width=True):
-        st.session_state["serie_validade"] = date.today() + timedelta(days=90)
+    bv1.button("+7d", key="serie_d7", use_container_width=True, on_click=_serie_set_val, args=(7,))
+    bv2.button("+15d", key="serie_d15", use_container_width=True, on_click=_serie_set_val, args=(15,))
+    bv3.button("+30d", key="serie_d30", use_container_width=True, on_click=_serie_set_val, args=(30,))
+    bv4.button("+60d", key="serie_d60", use_container_width=True, on_click=_serie_set_val, args=(60,))
+    bv5.button("+90d", key="serie_d90", use_container_width=True, on_click=_serie_set_val, args=(90,))
 
     val_serie = st.date_input(
         "Data de validade:",
-        value=st.session_state["serie_validade"],
         format="DD/MM/YYYY",
         key="date_val_serie",
     )
-    st.session_state["serie_validade"] = val_serie
 
-    c_l1, c_l2 = st.columns(2)
-    lote_serie = c_l1.text_input("Lote (opcional):", value="-", key="input_lote_serie")
+    c_l1, c_l2, c_l3 = st.columns(3)
+    lote_serie = c_l1.text_input("Lote (opcional):", key="input_lote_serie")
     custo_serie = c_l2.number_input(
         "Custo Unit. (R$):",
         min_value=0.0,
-        value=float(custo_padrao),
         step=0.10,
+        format="%.2f",
         key="num_custo_serie",
     )
+    venda_serie = c_l3.number_input(
+        "Preço Venda (R$):",
+        min_value=0.0,
+        step=0.10,
+        format="%.2f",
+        key="num_venda_serie",
+    )
 
-    if st.button("💾 Salvar e Bipar Próximo", type="primary", use_container_width=True, key="btn_salvar_serie"):
+    b_sav, b_rst = st.columns([3, 1])
+    if b_sav.button("💾 Salvar e Bipar Próximo", type="primary", use_container_width=True, key="btn_salvar_serie"):
         if not nome_serie.strip():
             st.error("Informe o nome do produto antes de salvar.")
         else:
@@ -4204,15 +4209,17 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
                 preco_custo=float(custo_serie),
                 validade=val_serie,
                 ean=ean_serie or "",
+                preco_venda=float(venda_serie) if venda_serie > 0 else None,
                 avariado=False,
                 setor=setor_serie,
             )
 
             st.session_state["serie_contador"] += 1
-            st.session_state["serie_ean"] = ""
-            st.session_state["serie_qtd"] = 1
+            _serie_reset_tudo()
             st.toast(f"✅ {nome_serie.strip().upper()} ({int(qtd_serie)} un.) salvo! Pode bipar o próximo.", icon="⚡")
             st.rerun()
+
+    b_rst.button("🔄 Resetar", use_container_width=True, key="btn_reset_serie", on_click=_serie_reset_tudo)
 
 with st.expander(titulo_expander, expanded=expandir_cadastro):
     if True:  # antes era: if PODE_IMPORTAR_LOTE:
