@@ -5,3 +5,4 @@ supabase
 pyzbar
 Pillow
 fpdf2
+duckduckgo-search
