@@ -2532,11 +2532,56 @@ def listar_catalogo_ean():
     except Exception:
         return []
 
-def buscar_produto_por_ean(ean):
+import time
+
+def buscar_imagem_fallback(nome_produto, ean=""):
+    """Fallback gratuito com proteção contra rate limit (intervalo + memória de falhas)."""
+    termo = f"{nome_produto} {ean} embalagem".strip()
+    if not termo:
+        return ""
+
+    # Evita repetir busca para itens que já falharam nesta sessão
+    cache_falhas = st.session_state.setdefault("eans_sem_foto_fallback", set())
+    chave = str(ean or nome_produto).strip().lower()
+    if chave in cache_falhas:
+        return ""
+
+    # Controla o intervalo mínimo entre buscas (evita rajadas simultâneas)
+    agora = time.time()
+    ultimo = st.session_state.get("ultimo_req_ddg", 0.0)
+    if agora - ultimo < 2.0:
+        time.sleep(2.0 - (agora - ultimo))
+
+    st.session_state["ultimo_req_ddg"] = time.time()
+
+    try:
+        from duckduckgo_search import DDGS
+        with DDGS() as ddgs:
+            resultados = list(ddgs.images(termo, max_results=3))
+            for r in resultados:
+                url = str(r.get("image") or "").strip()
+                if url.startswith("http"):
+                    return url
+    except Exception:
+        # Se der rate limit ou timeout, marca para não insistir na mesma hora
+        cache_falhas.add(chave)
+        return ""
+
+    cache_falhas.add(chave)
+    return ""
+
+def buscar_produto_por_ean(ean, buscar_foto=True):
     ean = str(ean).strip()
     if not ean:
         return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral", "imagem_url": ""}
 
+    nome_achado = ""
+    custo_achado = 0.0
+    venda_achado = 0.0
+    setor_achado = "Geral"
+    imagem_achada = ""
+
+    # 1. Busca nos produtos já cadastrados da loja
     try:
         res_loja = (
             supabase.table("produtos")
@@ -2548,74 +2593,93 @@ def buscar_produto_por_ean(ean):
         )
         if res_loja.data:
             row_loja = res_loja.data[0]
-            return {
-                "nome": row_loja.get("nome", ""),
-                "preco_custo": float(row_loja.get("preco_custo") or 0.0),
-                "preco_venda": float(row_loja.get("preco_venda") or 0.0),
-                "setor": str(row_loja.get("setor") or "Geral").strip() or "Geral",
-                "imagem_url": row_loja.get("imagem_url") or row_loja.get("foto_url") or "",
-            }
+            nome_achado = row_loja.get("nome", "")
+            custo_achado = float(row_loja.get("preco_custo") or 0.0)
+            venda_achado = float(row_loja.get("preco_venda") or 0.0)
+            setor_achado = str(row_loja.get("setor") or "Geral").strip() or "Geral"
+            imagem_achada = row_loja.get("imagem_url") or row_loja.get("foto_url") or ""
     except Exception:
         pass
 
-    try:
-        res_cat = (
-            supabase.table("catalogo_ean")
-            .select("nome_produto, imagem_url")
-            .eq("ean", ean)
-            .limit(1)
-            .execute()
-        )
-        if res_cat.data:
-            return {
-                "nome": res_cat.data[0]["nome_produto"],
-                "preco_custo": 0.0,
-                "preco_venda": 0.0,
-                "setor": "Geral",
-                "imagem_url": res_cat.data[0].get("imagem_url") or "",
-            }
-    except Exception:
-        pass
+    # 2. Busca no catalogo_ean (Supabase)
+    if not imagem_achada:
+        try:
+            res_cat = (
+                supabase.table("catalogo_ean")
+                .select("nome_produto, imagem_url")
+                .eq("ean", ean)
+                .limit(1)
+                .execute()
+            )
+            if res_cat.data:
+                if not nome_achado:
+                    nome_achado = res_cat.data[0].get("nome_produto", "")
+                imagem_achada = res_cat.data[0].get("imagem_url") or ""
+        except Exception:
+            pass
 
-    try:
-        resp = requests.get(
-            f"https://world.openfoodfacts.org/api/v2/product/{ean}.json",
-            timeout=4,
-        )
-        if resp.status_code == 200:
-            payload = resp.json()
-            if payload.get("status") == 1:
-                prod = payload.get("product", {})
-                nome = prod.get("product_name_pt") or prod.get("product_name") or ""
-                marca = prod.get("brands", "")
-                nome_completo = (
-                    f"{nome} {marca}".strip()
-                    if marca and marca.lower() not in nome.lower()
-                    else nome.strip()
-                )
-                if nome_completo:
-                    imagem_url = (
-                        prod.get("image_front_small_url")
-                        or prod.get("image_front_url")
-                        or prod.get("image_url")
-                        or ""
-                    )
-                    supabase.table("catalogo_ean").upsert({
-                        "ean": ean,
-                        "nome_produto": nome_completo,
-                        "imagem_url": imagem_url,
-                    }).execute()
-                    return {
-                        "nome": nome_completo,
-                        "preco_custo": 0.0,
-                        "preco_venda": 0.0,
-                        "setor": "Geral",
-                        "imagem_url": imagem_url,
-                    }
-    except Exception:
-        pass
+    # 3. Se já achou nome e imagem, retorna direto (instantâneo)
+    if nome_achado and imagem_achada:
+        return {
+            "nome": nome_achado,
+            "preco_custo": custo_achado,
+            "preco_venda": venda_achado,
+            "setor": setor_achado,
+            "imagem_url": imagem_achada,
+        }
 
-    return {"nome": "", "preco_custo": 0.0, "preco_venda": 0.0, "setor": "Geral", "imagem_url": ""}
+    # 4. Tenta Open Food Facts (para industrializados)
+    if not nome_achado or not imagem_achada:
+        try:
+            resp = requests.get(
+                f"https://world.openfoodfacts.org/api/v2/product/{ean}.json",
+                timeout=4,
+            )
+            if resp.status_code == 200:
+                payload = resp.json()
+                if payload.get("status") == 1:
+                    prod = payload.get("product", {})
+                    if not nome_achado:
+                        nome = prod.get("product_name_pt") or prod.get("product_name") or ""
+                        marca = prod.get("brands", "")
+                        nome_achado = (
+                            f"{nome} {marca}".strip()
+                            if marca and marca.lower() not in nome.lower()
+                            else nome.strip()
+                        )
+                    if not imagem_achada:
+                        imagem_achada = (
+                            prod.get("image_front_small_url")
+                            or prod.get("image_front_url")
+                            or prod.get("image_url")
+                            or ""
+                        )
+        except Exception:
+            pass
+
+    # 5. Fallback automático (SÓ roda se buscar_foto=True)
+    if buscar_foto and nome_achado and not imagem_achada:
+        imagem_achada = buscar_imagem_fallback(nome_achado, ean)
+
+    # 6. Salva no catalogo_ean para os próximos bips já virem instantâneos
+    if nome_achado:
+        try:
+            supabase.table("catalogo_ean").upsert({
+                "ean": ean,
+                "nome_produto": nome_achado,
+                "imagem_url": imagem_achada,
+            }).execute()
+            listar_catalogo_ean.clear()
+        except Exception:
+            pass
+
+    return {
+        "nome": nome_achado,
+        "preco_custo": custo_achado,
+        "preco_venda": venda_achado,
+        "setor": setor_achado,
+        "imagem_url": imagem_achada,
+    }
 
 def on_ean_digitado_ou_bipado():
     ean_lido = str(st.session_state.get("cad_ean") or "").strip()
