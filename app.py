@@ -3621,9 +3621,13 @@ def formatar_data_curta_br(valor_data):
     except Exception:
         return "—"
 
-def formatar_codigo_reduzido(prod_id) -> str:
+def formatar_codigo_reduzido(prod_id, ean: str = "") -> str:
+    ean_limpo = "".join(c for c in str(ean or "") if c.isdigit())
+    if ean_limpo:
+        h = int(hashlib.md5(ean_limpo.encode()).hexdigest(), 16)
+        return str(100000 + (h % 900000))
     try:
-        return f"{int(str(prod_id).strip()):06d}"
+        return str(100000 + (int(str(prod_id).strip()) % 900000))
     except Exception:
         return str(prod_id).strip()
 
@@ -3669,10 +3673,12 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
     if termo_limpo:
         correspondencias = []
         for row in dados_processados:
+            cod_red_row = formatar_codigo_reduzido(row["ID"], row.get("EAN", ""))
             if (
-                termo_limpo == row["EAN"]
-                or termo_limpo == str(row["ID"])
-                or termo_limpo.lower() in row["Produto"].lower()
+                    termo_limpo == row["EAN"]
+                    or termo_limpo == str(row["ID"])
+                    or termo_limpo == cod_red_row
+                    or termo_limpo.lower() in row["Produto"].lower()
             ):
                 correspondencias.append(row)
 
@@ -3843,7 +3849,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                     f'align-items: center; justify-content: center; font-size: 28px;">{icone_q}</div>'
                 )
 
-            cod_reduzido_fmt = formatar_codigo_reduzido(cod_reduzido_q)
+            cod_reduzido_fmt = formatar_codigo_reduzido(cod_reduzido_q, ean_prod_q)
 
             st.markdown(
                 f"""
