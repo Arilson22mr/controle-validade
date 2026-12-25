@@ -4167,9 +4167,13 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
 
     if ean_serie:
         if produto_encontrado is not None:
-            st.info(f"📦 Encontrado: **{produto_encontrado.get('Produto')}** | Setor: **{produto_encontrado.get('Setor')}**")
+            st.info(
+                f"📦 Encontrado no estoque: **{produto_encontrado.get('Produto')}** | Setor: **{produto_encontrado.get('Setor')}**")
+        elif st.session_state.get("input_nome_serie", "").strip():
+            st.success(
+                f"📚 Encontrado no catálogo: **{st.session_state['input_nome_serie']}** (preenchido automaticamente)")
         else:
-            st.warning("EAN novo (não encontrado no estoque). Preencha o nome uma vez abaixo.")
+            st.warning("EAN novo (não encontrado no estoque nem no catálogo). Preencha o nome uma vez abaixo.")
 
     c_s1, c_s2 = st.columns([2, 1])
     nome_serie = c_s1.text_input(
