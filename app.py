@@ -3621,6 +3621,12 @@ def formatar_data_curta_br(valor_data):
     except Exception:
         return "—"
 
+def formatar_codigo_reduzido(prod_id) -> str:
+    try:
+        return f"{int(str(prod_id).strip()):06d}"
+    except Exception:
+        return str(prod_id).strip()
+
 def log_corresponde_ao_produto(log, nome_prod, ean_prod):
     prod_log = str(log.get("produto_nome") or "").strip().lower()
     det_log = str(log.get("detalhes") or "").lower()
@@ -3837,34 +3843,36 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                     f'align-items: center; justify-content: center; font-size: 28px;">{icone_q}</div>'
                 )
 
+            cod_reduzido_fmt = formatar_codigo_reduzido(cod_reduzido_q)
+
             st.markdown(
                 f"""
-                        <div class="vp-card" style="margin-top:8px; display:flex; gap:14px; align-items:center;">
-                            <div style="flex-shrink:0;">{foto_html_q}</div>
-                            <div style="flex:1; min-width:0;">
-                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
-                                    <div style="font-size:1.05rem; font-weight:800; color:#F3F4F6; line-height:1.25; word-break:break-word;">
-                                        {nome_prod_q}
+                                    <div class="vp-card" style="margin-top:8px; display:flex; gap:14px; align-items:center;">
+                                        <div style="flex-shrink:0;">{foto_html_q}</div>
+                                        <div style="flex:1; min-width:0;">
+                                            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:8px;">
+                                                <div style="font-size:1.05rem; font-weight:800; color:#F3F4F6; line-height:1.25; word-break:break-word;">
+                                                    {nome_prod_q}
+                                                </div>
+                                                <div style="flex-shrink:0;">{badge_princ}</div>
+                                            </div>
+                                            <div style="display:flex; gap:20px; flex-wrap:wrap; font-size:0.8rem;">
+                                                <div>
+                                                    <div style="color:#94A3B8; font-size:0.7rem;">Código Reduzido</div>
+                                                    <div style="color:#E2E8F0; font-weight:700;">{cod_reduzido_fmt}</div>
+                                                </div>
+                                                <div>
+                                                    <div style="color:#94A3B8; font-size:0.7rem;">Cód. barras</div>
+                                                    <div style="color:#E2E8F0; font-weight:700;">{ean_prod_q}</div>
+                                                </div>
+                                                <div>
+                                                    <div style="color:#94A3B8; font-size:0.7rem;">Setor</div>
+                                                    <div style="color:#E2E8F0; font-weight:700;">{setor_prod_q}</div>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div style="flex-shrink:0;">{badge_princ}</div>
-                                </div>
-                                <div style="display:flex; gap:20px; flex-wrap:wrap; font-size:0.8rem;">
-                                    <div>
-                                        <div style="color:#94A3B8; font-size:0.7rem;">Cód. reduzido</div>
-                                        <div style="color:#E2E8F0; font-weight:700;">{cod_reduzido_q}</div>
-                                    </div>
-                                    <div>
-                                        <div style="color:#94A3B8; font-size:0.7rem;">Cód. barras</div>
-                                        <div style="color:#E2E8F0; font-weight:700;">{ean_prod_q}</div>
-                                    </div>
-                                    <div>
-                                        <div style="color:#94A3B8; font-size:0.7rem;">Setor</div>
-                                        <div style="color:#E2E8F0; font-weight:700;">{setor_prod_q}</div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        """,
+                                    """,
                 unsafe_allow_html=True,
             )
 
