@@ -4071,6 +4071,18 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
     st.session_state.setdefault("num_venda_serie", 0.0)
     st.session_state.setdefault("serie_contador", 0)
     st.session_state.setdefault("serie_ultimo_ean", "")
+    st.session_state.setdefault("serie_limpar_pendente", False)
+
+    if st.session_state["serie_limpar_pendente"]:
+        st.session_state["input_ean_serie"] = ""
+        st.session_state["input_nome_serie"] = ""
+        st.session_state["input_lote_serie"] = "-"
+        st.session_state["num_qtd_serie"] = 1
+        st.session_state["date_val_serie"] = date.today() + timedelta(days=30)
+        st.session_state["num_custo_serie"] = 0.0
+        st.session_state["num_venda_serie"] = 0.0
+        st.session_state["serie_ultimo_ean"] = ""
+        st.session_state["serie_limpar_pendente"] = False
 
     def _serie_add_qtd(delta):
         st.session_state["num_qtd_serie"] = max(1, int(st.session_state["num_qtd_serie"]) + delta)
@@ -4215,7 +4227,7 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
             )
 
             st.session_state["serie_contador"] += 1
-            _serie_reset_tudo()
+            st.session_state["serie_limpar_pendente"] = True
             st.toast(f"✅ {nome_serie.strip().upper()} ({int(qtd_serie)} un.) salvo! Pode bipar o próximo.", icon="⚡")
             st.rerun()
 
