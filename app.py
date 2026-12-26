@@ -5237,11 +5237,21 @@ if nomes_abas:
                                         elif sem_produto_na_gondola_r:
                                             obs_prova_r = (obs_prova_r + " | [Sem foto/EAN: fora de gôndola]").strip(
                                                 " |")
-                                        registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_prova_r)
-                                        nome_user = usuario.get('nome') or usuario.get('nome_usuario') or usuario.get(
-                                            'usuario') or 'Operador'
-                                        st.toast(f"{item_r['Produto']} conferido por {nome_user}!", icon="✅")
-                                        st.rerun()
+
+                                        try:
+                                            registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_prova_r)
+                                            st.session_state.pop(f"cam_pvps_aberta_{id_r}", None)
+                                            st.cache_data.clear()
+                                            nome_user = (
+                                                    usuario.get("nome")
+                                                    or usuario.get("nome_usuario")
+                                                    or usuario.get("usuario")
+                                                    or "Operador"
+                                            )
+                                            st.toast(f"{item_r['Produto']} conferido por {nome_user}!", icon="✅")
+                                            st.rerun()
+                                        except Exception as e:
+                                            st.error(f"Erro ao salvar conferência: {e}")
                             # --- AJUSTE RÁPIDO DE ESTOQUE (MATA TRABALHO DUPLO) ---
                             st.caption("Ajuste rápido (se já vendeu no caixa):")
                             aj1, aj2 = st.columns([1.4, 1.4])
