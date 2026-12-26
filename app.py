@@ -3759,6 +3759,7 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
 
     termo_limpo = str(termo_consulta or "").strip()
     if termo_limpo:
+        termo_digitos = "".join(c for c in termo_limpo if c.isdigit())
         correspondencias = []
         for row in dados_processados:
             cod_red_row = formatar_codigo_reduzido(row["ID"], row.get("EAN", ""))
@@ -3766,6 +3767,8 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
                     termo_limpo == row["EAN"]
                     or termo_limpo == str(row["ID"])
                     or termo_limpo == cod_red_row
+                    or (termo_digitos and termo_digitos == cod_red_row)
+                    or (termo_digitos and termo_digitos == str(row["EAN"]))
                     or termo_limpo.lower() in row["Produto"].lower()
             ):
                 correspondencias.append(row)
@@ -5166,29 +5169,55 @@ if nomes_abas:
 
                                     if precisa_ean_r:
                                         st.caption(
-                                            "🔒 Prova real: bipe ou digite os últimos 4 dígitos (ou o EAN completo) do produto na gôndola:"
+                                            "🔒 Prova real: bipe ou digite o EAN completo, os últimos 4 dígitos ou o Código Reduzido (6 dígitos) do produto na gôndola:"
                                         )
                                         ean_digitado_r = st.text_input(
                                             "Confirmar EAN:",
                                             key=f"prova_ean_pvps_{id_r}",
-                                            placeholder="Bipe o código ou digite os 4 últimos dígitos",
+                                            placeholder="EAN completo, 4 últimos dígitos ou Código Reduzido",
                                             label_visibility="collapsed",
                                         ).strip()
+                                        cod_red_lote_r = formatar_codigo_reduzido(id_r, ean_lote_r)
+                                        ean_digitado_limpo = "".join(c for c in ean_digitado_r if c.isdigit())
                                         ean_ok_r = (
                                                 ean_digitado_r == ean_lote_r
-                                                or (len(ean_digitado_r) >= 4 and ean_lote_r.endswith(ean_digitado_r))
+                                                or ean_digitado_limpo == cod_red_lote_r
+                                                or (len(ean_digitado_limpo) >= 4 and ean_lote_r.endswith(
+                                            ean_digitado_limpo))
                                         )
                                         if ean_digitado_r and not ean_ok_r:
-                                            st.error("EAN não confere com este lote.")
+                                            st.error("EAN ou Código Reduzido não confere com este lote.")
 
-                                    if precisa_foto_r:
-                                        foto_pvps_r = st.camera_input(
-                                            "📸 Foto da placa / avaria na gôndola (obrigatória para críticos):",
-                                            key=f"prova_foto_pvps_{id_r}",
+                                    chave_cam_aberta = f"cam_pvps_aberta_{id_r}"
+                                    st.session_state.setdefault(chave_cam_aberta, precisa_foto_r)
+
+                                    foto_ok_r = True
+                                    if not sem_produto_na_gondola_r:
+                                        btn_foto_lbl = (
+                                            "📸 Fechar Câmera"
+                                            if st.session_state[chave_cam_aberta]
+                                            else (
+                                                "📸 Tirar Foto (Obrigatória)" if precisa_foto_r else "📸 Tirar Foto (Opcional)"
+                                            )
                                         )
-                                        foto_ok_r = foto_pvps_r is not None
-                                        if foto_ok_r:
-                                            obs_prova_r = (obs_prova_r + " | [Foto da gôndola anexada]").strip(" |")
+                                        if st.button(
+                                                btn_foto_lbl,
+                                                key=f"btn_abrir_cam_pvps_{id_r}",
+                                                use_container_width=True,
+                                        ):
+                                            st.session_state[chave_cam_aberta] = not st.session_state[chave_cam_aberta]
+                                            st.rerun()
+
+                                        if st.session_state[chave_cam_aberta]:
+                                            foto_pvps_r = st.camera_input(
+                                                "📸 Aponte e clique no botão abaixo para tirar a foto:",
+                                                key=f"prova_foto_pvps_{id_r}",
+                                            )
+                                            foto_ok_r = (foto_pvps_r is not None) if precisa_foto_r else True
+                                            if foto_pvps_r is not None:
+                                                obs_prova_r = (obs_prova_r + " | [Foto da gôndola anexada]").strip(" |")
+                                        elif precisa_foto_r:
+                                            foto_ok_r = False
 
                                     pode_confirmar_r = ean_ok_r and foto_ok_r
                                     texto_btn_r = (
