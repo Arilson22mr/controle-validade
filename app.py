@@ -5031,28 +5031,57 @@ if dados_processados:
 
     itens_promocao = df[df["Desconto_Pct"] > 0]
     with st.expander(
-            f"🏷️ Gerar Etiquetas de Promoção (PDF A4 — Grade 2×3) — {len(itens_promocao)} item(ns)",
+            f"🏷️ Gerar Etiquetas de Promoção (PDF) — {len(itens_promocao)} automático(s)",
             expanded=False,
     ):
-        if itens_promocao.empty:
-            st.info(
-                "Nenhum produto em promoção no momento. "
-                "As etiquetas aparecem aqui automaticamente para itens com validade ≤ 30 dias (não vencidos) ou marcados como Avariados."
-            )
+        modo_etq = st.radio(
+            "Quais produtos deseja colocar nas etiquetas?",
+            [
+                "🚨 Apenas em Promoção (≤ 30d / Avariados)",
+                "📦 Todos os Produtos do Estoque",
+                "✍️ Etiqueta Avulsa (Qualquer Produto)",
+            ],
+            horizontal=True,
+            key="radio_modo_etq",
+        )
+
+        st.caption(
+            "Edite os valores diretamente na tabela abaixo (**Preço DE**, **Preço POR**, **% OFF** ou **Cópias**) antes de baixar o PDF."
+        )
+
+        recalcular_auto_pct = st.checkbox(
+            "Recalcular % OFF automaticamente ao alterar Preço DE ou Preço POR",
+            value=True,
+            key="chk_recalc_pct_etq",
+        )
+
+        linhas_iniciais_etq = []
+        if modo_etq == "🚨 Apenas em Promoção (≤ 30d / Avariados)":
+            df_origem_etq = itens_promocao
+            marcar_padrao = True
+        elif modo_etq == "📦 Todos os Produtos do Estoque":
+            df_origem_etq = df
+            marcar_padrao = False
         else:
-            st.caption(
-                "Edite os valores diretamente na tabela abaixo (**Preço DE**, **Preço POR**, **% OFF** ou **Cópias**) antes de baixar o PDF A4.")
+            df_origem_etq = pd.DataFrame()
+            marcar_padrao = True
 
-            recalcular_auto_pct = st.checkbox(
-                "Recalcular % OFF automaticamente ao alterar Preço DE ou Preço POR",
-                value=True,
-                key="chk_recalc_pct_etq",
-            )
-
-            linhas_iniciais_etq = []
-            for _, r in itens_promocao.iterrows():
+        if modo_etq == "✍️ Etiqueta Avulsa (Qualquer Produto)":
+            linhas_iniciais_etq.append({
+                "Imprimir": True,
+                "Setor": "Avulso",
+                "EAN": "",
+                "Código Reduzido": "",
+                "Produto": "PRODUTO EM OFERTA",
+                "Preco_De": 0.0,
+                "Preco_Por": 0.0,
+                "Desconto_Pct": 0,
+                "Cópias": 1,
+            })
+        elif not df_origem_etq.empty:
+            for _, r in df_origem_etq.iterrows():
                 linhas_iniciais_etq.append({
-                    "Imprimir": True,
+                    "Imprimir": marcar_padrao,
                     "Setor": r["Setor"],
                     "EAN": str(r.get("EAN") or ""),
                     "Código Reduzido": str(r.get("Código Reduzido") or ""),
@@ -5063,6 +5092,12 @@ if dados_processados:
                     "Cópias": 1,
                 })
 
+        if not linhas_iniciais_etq:
+            st.info(
+                "Nenhum produto automático em promoção no momento. "
+                "Mude acima para **Todos os Produtos do Estoque** ou **Etiqueta Avulsa** para imprimir qualquer produto!"
+            )
+        else:
             formato_escolhido = st.selectbox(
                 "📐 Formato do Cartaz / Etiqueta:",
                 list(FORMATOS_CARTAZ.keys()),
@@ -5073,19 +5108,25 @@ if dados_processados:
                 df_etq_base,
                 use_container_width=True,
                 hide_index=True,
+                num_rows="dynamic",
                 column_config={
                     "Imprimir": st.column_config.CheckboxColumn("Imprimir?", default=True),
-                    "Setor": st.column_config.TextColumn("Setor", disabled=True),
+                    "Setor": st.column_config.TextColumn("Setor"),
                     "Produto": st.column_config.TextColumn("Nome na Etiqueta", required=True),
-                    "Preco_De": st.column_config.NumberColumn("Preço DE (R$)", min_value=0.0, step=0.10,
-                                                              format="R$ %.2f"),
-                    "Preco_Por": st.column_config.NumberColumn("Preço POR (R$)", min_value=0.0, step=0.10,
-                                                               format="R$ %.2f"),
-                    "Desconto_Pct": st.column_config.NumberColumn("% OFF", min_value=0, max_value=99, step=1,
-                                                                  format="%d%%"),
-                    "Cópias": st.column_config.NumberColumn("Cópias", min_value=1, max_value=24, step=1),
+                    "Preco_De": st.column_config.NumberColumn(
+                        "Preço DE (R$)", min_value=0.0, step=0.10, format="R$ %.2f"
+                    ),
+                    "Preco_Por": st.column_config.NumberColumn(
+                        "Preço POR (R$)", min_value=0.0, step=0.10, format="R$ %.2f"
+                    ),
+                    "Desconto_Pct": st.column_config.NumberColumn(
+                        "% OFF", min_value=0, max_value=99, step=1, format="%d%%"
+                    ),
+                    "Cópias": st.column_config.NumberColumn(
+                        "Cópias", min_value=1, max_value=24, step=1
+                    ),
                 },
-                key="editor_valores_etiquetas_a4",
+                key=f"editor_valores_etiquetas_{modo_etq}",
             )
 
             itens_marcados_etq = df_etq_editado[df_etq_editado["Imprimir"] == True]
