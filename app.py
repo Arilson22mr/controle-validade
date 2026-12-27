@@ -2117,39 +2117,39 @@ def renderizar_painel_rede(sessao):
                     "Total Risco (R$)": round(val_lote, 2),
                 })
 
-        # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
-    evitado_rede_total = 0.0
-    perda_rede_total = 0.0
+            # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
+        evitado_rede_total = 0.0
+        perda_rede_total = 0.0
 
-    for a in aud_periodo:
-        if str(a.get("acao") or "") != "BAIXA":
-            continue
-        fid_a = a.get("loja_id")
-        if fid_a not in resumo_por_filial:
-            continue
-        motivo_a = str(a.get("motivo") or "")
-        valor_a = float(a.get("valor_total") or 0.0)
+        for a in aud_periodo:
+            if str(a.get("acao") or "") != "BAIXA":
+                continue
+            fid_a = a.get("loja_id")
+            if fid_a not in resumo_por_filial:
+                continue
+            motivo_a = str(a.get("motivo") or "")
+            valor_a = float(a.get("valor_total") or 0.0)
 
-        if "Promoção" in motivo_a:
-            resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
-            if fid_a in ids_filtro:
-                evitado_rede_total += valor_a
-        elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
-            resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
-            if fid_a in ids_filtro:
-                perda_rede_total += valor_a
+            if "Promoção" in motivo_a:
+                resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
+                if fid_a in ids_filtro:
+                    evitado_rede_total += valor_a
+            elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
+                resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
+                if fid_a in ids_filtro:
+                    perda_rede_total += valor_a
 
-    # KPIs executivos no topo do Painel da Rede
-    kr1, kr2, kr3, kr4, kr5 = st.columns(5)
-    kr1.metric("📦 Lotes Ativos", total_lotes)
-    kr2.metric("🔴 Vencidos", vencidos)
-    kr3.metric("🟠 Urgentes / Avariados", urgentes)
-    kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
-    kr5.metric(
-        "🛡️ Prejuízo Evitado",
-        f"R$ {evitado_rede_total:,.2f}",
-        delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
-    )
+        # KPIs executivos no topo do Painel da Rede
+        kr1, kr2, kr3, kr4, kr5 = st.columns(5)
+        kr1.metric("📦 Lotes Ativos", total_lotes)
+        kr2.metric("🔴 Vencidos", vencidos)
+        kr3.metric("🟠 Urgentes / Avariados", urgentes)
+        kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
+        kr5.metric(
+            "🛡️ Prejuízo Evitado",
+            f"R$ {evitado_rede_total:,.2f}",
+            delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
+        )
 
     st.divider()
     st.subheader("🏆 Ranking de Lojas — Desempenho da Rede")
@@ -2263,7 +2263,11 @@ def renderizar_painel_rede(sessao):
                     y=alt.Y(
                         "Valor:Q",
                         title=None,
-                        axis=alt.Axis(format="$,.0f", labelColor="#9CA3AF", gridColor="#2A2F45"),
+                        axis=alt.Axis(
+                            labelExpr="'R$ ' + format(datum.value, ',.0f')",
+                            labelColor="#9CA3AF",
+                            gridColor="#2A2F45",
+                        ),
                     ),
                     color=alt.Color(
                         "Tipo:N",
@@ -2298,7 +2302,8 @@ def renderizar_painel_rede(sessao):
             st.altair_chart(chart_filiais, use_container_width=True)
         else:
             st.info(
-                "Ainda não há baixas registradas (promoção ou perda) nas filiais para exibir o gráfico comparativo.")
+                "Ainda não há baixas registradas (promoção ou perda) nas filiais para exibir o gráfico comparativo."
+            )
 
     with st.expander("🔑 Acessar Operação de uma Filial Específica"):
         col_f1, col_f2 = st.columns([3, 1])
@@ -5622,8 +5627,15 @@ if nomes_abas:
                             .encode(
                                 x=alt.X("Mês:N", title=None, axis=alt.Axis(labelAngle=0, labelColor="#D1D5DB")),
                                 xOffset="Tipo:N",
-                                y=alt.Y("Valor:Q", title=None,
-                                        axis=alt.Axis(format="$,.0f", labelColor="#9CA3AF", gridColor="#2A2F45")),
+                                y=alt.Y(
+                                    "Valor:Q",
+                                    title=None,
+                                    axis=alt.Axis(
+                                        labelExpr="'R$ ' + format(datum.value, ',.0f')",
+                                        labelColor="#9CA3AF",
+                                        gridColor="#2A2F45",
+                                    ),
+                                ),
                                 color=alt.Color(
                                     "Tipo:N",
                                     scale=escala_cor,
