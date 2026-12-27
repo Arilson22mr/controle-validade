@@ -1731,10 +1731,14 @@ def renderizar_painel_super_admin(sessao):
 
                 if st.form_submit_button("💾 Salvar Alterações da Loja", type="primary"):
                     if ed_nome_lj.strip() and ed_cod_lj.strip() and ed_senha_lj.strip():
+                        senha_edit_lj = ed_senha_lj.strip()
+                        if senha_edit_lj != str(loja_alvo.get("senha") or "").strip():
+                            senha_edit_lj = gerar_hash_senha(senha_edit_lj)
+
                         payload_up = {
                             "nome_loja": ed_nome_lj.strip(),
                             "codigo_loja": ed_cod_lj.strip(),
-                            "senha": ed_senha_lj.strip(),
+                            "senha": senha_edit_lj,
                             "telegram_chat_id": ed_tg_lj.strip() or None,
                             "rede_id": opcoes_rede_vinculo[ed_rede_lbl],
                             "plano": ed_plano_lj,
@@ -1822,50 +1826,58 @@ def renderizar_painel_super_admin(sessao):
                 }
                 st.rerun()
 
-            with st.form(f"form_sa_editar_rede_{id_rd}"):
-                rc1, rc2, rc3 = st.columns([2.5, 1.5, 1.5])
-                ed_nome_rd = rc1.text_input("Nome da Rede *", value=rede_alvo["nome_rede"])
-                ed_cod_rd = rc2.text_input("Código da Rede *", value=str(rede_alvo.get("codigo_rede") or rede_alvo["id"]))
-                ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
+                with st.form(f"form_sa_editar_rede_{id_rd}"):
+                    rc1, rc2, rc3 = st.columns([2.5, 1.5, 1.5])
+                    ed_nome_rd = rc1.text_input("Nome da Rede *", value=rede_alvo["nome_rede"])
+                    ed_cod_rd = rc2.text_input("Código da Rede *",
+                                               value=str(rede_alvo.get("codigo_rede") or rede_alvo["id"]))
+                    ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
 
-                rc4, rc5, rc6 = st.columns([2, 1.5, 1.5])
-                ed_plano_rd = rc4.text_input("Plano", value=str(rede_alvo.get("plano") or "Enterprise Rede"))
-                ed_valor_rd = rc5.number_input("Mensalidade Rede (R$)", min_value=0.0, value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0, format="%.2f")
-                venc_r_ed = date.today() + timedelta(days=30)
-                if rede_alvo.get("vencimento_assinatura"):
-                    try:
-                        venc_r_ed = datetime.strptime(str(rede_alvo["vencimento_assinatura"])[:10], "%Y-%m-%d").date()
-                    except Exception:
-                        pass
-                ed_venc_rd = rc6.date_input("Vencimento Rede", value=venc_r_ed)
+                    rc4, rc5, rc6 = st.columns([2, 1.5, 1.5])
+                    ed_plano_rd = rc4.text_input("Plano", value=str(rede_alvo.get("plano") or "Enterprise Rede"))
+                    ed_valor_rd = rc5.number_input("Mensalidade Rede (R$)", min_value=0.0,
+                                                   value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0,
+                                                   format="%.2f")
+                    venc_r_ed = date.today() + timedelta(days=30)
+                    if rede_alvo.get("vencimento_assinatura"):
+                        try:
+                            venc_r_ed = datetime.strptime(str(rede_alvo["vencimento_assinatura"])[:10],
+                                                          "%Y-%m-%d").date()
+                        except Exception:
+                            pass
+                    ed_venc_rd = rc6.date_input("Vencimento Rede", value=venc_r_ed)
 
-                if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary"):
-                    if ed_nome_rd.strip() and ed_cod_rd.strip() and ed_senha_rd.strip():
-                        payload_rd = {
-                            "nome_rede": ed_nome_rd.strip(),
-                            "codigo_rede": ed_cod_rd.strip(),
-                            "senha_matriz": ed_senha_rd.strip(),
-                            "plano": ed_plano_rd.strip() or "Enterprise Rede",
-                            "valor_mensal": float(ed_valor_rd),
-                            "vencimento_assinatura": ed_venc_rd.strftime("%Y-%m-%d"),
-                        }
-                        ok_up, aviso_up = _executar_update_com_fallback_saas(
-                            "redes",
-                            id_rd,
-                            payload_rd,
-                            ["plano", "valor_mensal", "vencimento_assinatura"],
-                        )
-                        if ok_up:
-                            st.success("Dados da rede atualizados!")
-                            if aviso_up:
-                                st.warning(aviso_up)
-                            st.rerun()
+                    if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary"):
+                        if ed_nome_rd.strip() and ed_cod_rd.strip() and ed_senha_rd.strip():
+                            senha_edit_rd = ed_senha_rd.strip()
+                            if senha_edit_rd != str(rede_alvo.get("senha_matriz") or "").strip():
+                                senha_edit_rd = gerar_hash_senha(senha_edit_rd)
+
+                            payload_rd = {
+                                "nome_rede": ed_nome_rd.strip(),
+                                "codigo_rede": ed_cod_rd.strip(),
+                                "senha_matriz": senha_edit_rd,
+                                "plano": ed_plano_rd.strip() or "Enterprise Rede",
+                                "valor_mensal": float(ed_valor_rd),
+                                "vencimento_assinatura": ed_venc_rd.strftime("%Y-%m-%d"),
+                            }
+                            ok_up, aviso_up = _executar_update_com_fallback_saas(
+                                "redes",
+                                id_rd,
+                                payload_rd,
+                                ["plano", "valor_mensal", "vencimento_assinatura"],
+                            )
+                            if ok_up:
+                                st.success("Dados da rede atualizados!")
+                                if aviso_up:
+                                    st.warning(aviso_up)
+                                st.rerun()
+                            else:
+                                st.error(aviso_up)
                         else:
-                            st.error(aviso_up)
-                    else:
-                        st.error("Nome, Código e Senha da Matriz são obrigatórios.")
-        else:
-            st.info("Nenhuma rede cadastrada ainda.")
+                            st.error("Nome, Código e Senha da Matriz são obrigatórios.")
+            else:
+                st.info("Nenhuma rede cadastrada ainda.")
 
     with aba_sa_novo:
         col_novo_lj, col_novo_rd = st.columns(2)
@@ -1893,7 +1905,7 @@ def renderizar_painel_super_admin(sessao):
                         novo_payload_lj = {
                             "nome_loja": nl_nome.strip(),
                             "codigo_loja": nl_cod.strip(),
-                            "senha": nl_senha.strip(),
+                            "senha": gerar_hash_senha(nl_senha.strip()),
                             "telegram_chat_id": nl_tg.strip() or None,
                             "rede_id": opcoes_rd_novo[nl_rede_lbl],
                             "ativo": True,
@@ -1933,7 +1945,7 @@ def renderizar_painel_super_admin(sessao):
                         novo_payload_rd = {
                             "nome_rede": nr_nome.strip(),
                             "codigo_rede": nr_cod.strip(),
-                            "senha_matriz": nr_senha.strip(),
+                            "senha_matriz": gerar_hash_senha(nr_senha.strip()),
                             "ativo": True,
                             "plano": nr_plano.strip() or "Enterprise Rede",
                             "valor_mensal": float(nr_valor),
@@ -5970,7 +5982,7 @@ if nomes_abas:
                             supabase.table("usuarios_loja").insert({
                                 "loja_id": LOJA_ID,
                                 "nome": nome_usr.strip(),
-                                "senha": senha_usr.strip(),
+                                "senha": gerar_hash_senha(senha_usr.strip()),
                                 "cargo": cargo_usr,
                                 "ativo": True,
                             }).execute()
