@@ -1269,34 +1269,57 @@ def autenticar_acesso(codigo, senha, modo="loja"):
 
     loja_id = loja_obj["id"]
 
+    # 1. Autenticação de funcionários (usuarios_loja) com hash + migração automática
     try:
-        res_usr = (
+        res_usrs = (
             supabase.table("usuarios_loja")
             .select("*")
             .eq("loja_id", loja_id)
-            .eq("senha", senha)
-            .limit(1)
             .execute()
         )
-        if res_usr.data:
-            usr = res_usr.data[0]
-            if not usr.get("ativo", True):
-                return None, "Este acesso de funcionário está desativado."
-            return {
-                "tipo": "loja",
-                "loja": loja_obj,
-                "usuario": {
-                    "id": usr["id"],
-                    "nome": usr["nome"],
-                    "cargo": usr.get("cargo", "repositor").lower(),
-                },
-                "codigo": codigo,
-                "senha": senha,
-            }, None
+        for usr in (res_usrs.data or []):
+            senha_salva_usr = str(usr.get("senha") or "").strip()
+            if not senha_salva_usr:
+                continue
+
+            if verificar_senha(senha, senha_salva_usr):
+                if not usr.get("ativo", True):
+                    return None, "Este acesso de funcionário está desativado."
+
+                # Migra automaticamente para hash se ainda estiver em texto puro
+                if senha_salva_usr == senha:
+                    try:
+                        supabase.table("usuarios_loja").update(
+                            {"senha": gerar_hash_senha(senha)}
+                        ).eq("id", usr["id"]).execute()
+                    except Exception:
+                        pass
+
+                return {
+                    "tipo": "loja",
+                    "loja": loja_obj,
+                    "usuario": {
+                        "id": usr["id"],
+                        "nome": usr["nome"],
+                        "cargo": usr.get("cargo", "repositor").lower(),
+                    },
+                    "codigo": codigo,
+                    "senha": senha,
+                }, None
     except Exception:
         pass
 
-    if str(loja_obj.get("senha") or "").strip() == senha:
+    # 2. Autenticação da senha principal da loja (admin) com hash + migração automática
+    senha_salva_loja = str(loja_obj.get("senha") or "").strip()
+    if senha_salva_loja and verificar_senha(senha, senha_salva_loja):
+        if senha_salva_loja == senha:
+            try:
+                supabase.table("lojas").update(
+                    {"senha": gerar_hash_senha(senha)}
+                ).eq("id", loja_id).execute()
+            except Exception:
+                pass
+
         return {
             "tipo": "loja",
             "loja": loja_obj,
@@ -1930,6 +1953,11 @@ def renderizar_painel_super_admin(sessao):
                             st.error(f"Erro ao criar rede: {aviso_ins}")
                     else:
                         st.error("Preencha Nome, Código e Senha da Matriz.")
+
+if not verificar_login():
+    st.stop()
+
+sessao_atual = st.session_state["sessao_vp"]
 
 if sessao_atual.get("tipo", sessao_atual.get("modo")) == "super_admin":
     renderizar_painel_super_admin(sessao_atual)
