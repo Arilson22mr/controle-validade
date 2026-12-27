@@ -6013,21 +6013,50 @@ if nomes_abas:
                     for emp in equipe:
                         emp_id = emp["id"]
                         ativo_atual = bool(emp.get("ativo", True))
-                        c_info, c_status, c_toggle, c_del = st.columns([3, 1.4, 1.4, 1.2])
-                        c_info.write(f"**{emp['nome']}** • `{emp['cargo']}`")
+                        c_info, c_status, c_senha, c_toggle, c_del = st.columns([2.8, 1.3, 1.4, 1.3, 1.1])
+                        c_info.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `••••••`")
                         c_status.write("🟢 Ativo" if ativo_atual else "🔴 Desativado")
+
+                        with c_senha.popover("🔑 Redefinir", use_container_width=True):
+                            nova_senha_emp = st.text_input(
+                                "Nova senha:",
+                                type="password",
+                                key=f"nova_senha_usr_{emp_id}",
+                                placeholder="Digite a nova senha",
+                            )
+                            if st.button("Salvar senha", key=f"salvar_senha_usr_{emp_id}", type="primary",
+                                         use_container_width=True):
+                                if nova_senha_emp.strip():
+                                    try:
+                                        supabase.table("usuarios_loja").update(
+                                            {"senha": gerar_hash_senha(nova_senha_emp.strip())}
+                                        ).eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
+                                        registrar_auditoria(
+                                            acao="EQUIPE",
+                                            produto_nome=f"Usuário: {emp['nome']}",
+                                            motivo="Senha redefinida",
+                                            detalhes=f"Perfil: {emp['cargo']}",
+                                        )
+                                        st.toast(f"Senha de {emp['nome']} redefinida!", icon="🔑")
+                                        st.rerun()
+                                    except Exception as err_s:
+                                        st.error(f"Erro ao redefinir senha: {err_s}")
+                                else:
+                                    st.warning("Informe a nova senha.")
 
                         label_toggle = "⏸️ Desativar" if ativo_atual else "▶️ Reativar"
                         if c_toggle.button(label_toggle, key=f"toggle_usr_{emp_id}", use_container_width=True):
                             novo_status = not ativo_atual
-                            supabase.table("usuarios_loja").update({"ativo": novo_status}).eq("id", emp_id).eq("loja_id", LOJA_ID).execute()
+                            supabase.table("usuarios_loja").update({"ativo": novo_status}).eq("id", emp_id).eq(
+                                "loja_id", LOJA_ID).execute()
                             registrar_auditoria(
                                 acao="EQUIPE",
                                 produto_nome=f"Usuário: {emp['nome']}",
                                 motivo="Acesso reativado" if novo_status else "Acesso desativado",
                                 detalhes=f"Perfil: {emp['cargo']}",
                             )
-                            st.toast(f"Acesso de {emp['nome']} {'reativado' if novo_status else 'desativado'}!", icon="✅")
+                            st.toast(f"Acesso de {emp['nome']} {'reativado' if novo_status else 'desativado'}!",
+                                     icon="✅")
                             st.rerun()
 
                         if c_del.button("🗑️ Excluir", key=f"del_usr_{emp_id}", use_container_width=True):
