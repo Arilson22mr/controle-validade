@@ -2819,6 +2819,10 @@ def on_consulta_gondola_alterada():
     if termo:
         st.session_state["scanner_consulta_ativo"] = False
 
+def abrir_no_consultador(codigo_alvo):
+    st.session_state["consulta_gondola_input"] = str(codigo_alvo).strip()
+    st.session_state["scanner_consulta_ativo"] = False
+
 def on_edit_ean_alterado():
     st.session_state["scanner_edit_ativo"] = False
 
@@ -4735,69 +4739,78 @@ if dados_processados:
         ]
 
 
-    # --- FUNÇÃO DE CARDS ESTILO APLICATIVO (SEMÁFORO DE VALIDADE) ---
-    def renderizar_lista_em_cards(df_alvo, chave="todos"):
-        if df_alvo.empty:
-            st.info("Nenhum produto encontrado com esses filtros.")
-            return
+        # --- FUNÇÃO DE CARDS ESTILO APLICATIVO (SEMÁFORO DE VALIDADE) ---
+        def renderizar_lista_em_cards(df_alvo, chave="todos"):
+            if df_alvo.empty:
+                st.info("Nenhum produto encontrado com esses filtros.")
+                return
 
-        modo_tabela = st.toggle("📊 Ver em modo tabela (planilha)", value=False, key=f"modo_tab_{chave}")
-        if modo_tabela:
-            st.dataframe(df_alvo[colunas_visiveis], use_container_width=True, hide_index=True)
-            return
+            modo_tabela = st.toggle("📊 Ver em modo tabela (planilha)", value=False, key=f"modo_tab_{chave}")
+            if modo_tabela:
+                st.dataframe(df_alvo[colunas_visiveis], use_container_width=True, hide_index=True)
+                return
 
-        cards_html = ['<div style="display:flex; flex-direction:column; gap:10px; margin-top:6px;">']
-        for _, row in df_alvo.iterrows():
-            status = str(row.get("Status", "")).upper()
-            dias = int(row.get("Dias Restantes", 0)) if pd.notna(row.get("Dias Restantes")) else 0
+            for idx_card, (_, row) in enumerate(df_alvo.iterrows()):
+                status = str(row.get("Status", "")).upper()
+                dias = int(row.get("Dias Restantes", 0)) if pd.notna(row.get("Dias Restantes")) else 0
 
-            if "VENCIDO" in status:
-                badge = '<span class="vp-badge-vencido" translate="no">VENCIDO</span>'
-                borda_esq = "#EF4444"
-            elif "AVARIADO" in status:
-                badge = '<span class="vp-badge-alerta" translate="no" style="border-color:#A855F7; color:#C084FC; background:rgba(168,85,247,0.16);">AVARIADO</span>'
-                borda_esq = "#A855F7"
-            elif "URGENTE" in status or dias <= 7:
-                badge = f'<span class="vp-badge-alerta" translate="no">EM {dias} DIAS</span>'
-                borda_esq = "#F59E0B"
-            elif "ATEN" in status or dias <= 30:
-                badge = f'<span class="vp-badge-alerta" translate="no">{dias} DIAS</span>'
-                borda_esq = "#FBBF24"
-            else:
-                badge = '<span class="vp-badge-ok" translate="no">NO PRAZO</span>'
-                borda_esq = "#22C55E"
+                if "VENCIDO" in status:
+                    badge = '<span class="vp-badge-vencido" translate="no">VENCIDO</span>'
+                    borda_esq = "#EF4444"
+                elif "AVARIADO" in status:
+                    badge = '<span class="vp-badge-alerta" translate="no" style="border-color:#A855F7; color:#C084FC; background:rgba(168,85,247,0.16);">AVARIADO</span>'
+                    borda_esq = "#A855F7"
+                elif "URGENTE" in status or dias <= 7:
+                    badge = f'<span class="vp-badge-alerta" translate="no">EM {dias} DIAS</span>'
+                    borda_esq = "#F59E0B"
+                elif "ATEN" in status or dias <= 30:
+                    badge = f'<span class="vp-badge-alerta" translate="no">{dias} DIAS</span>'
+                    borda_esq = "#FBBF24"
+                else:
+                    badge = '<span class="vp-badge-ok" translate="no">NO PRAZO</span>'
+                    borda_esq = "#22C55E"
 
-            produto = row.get("Produto", "")
-            setor = row.get("Setor", "")
-            lote = row.get("Lote", "-") or "-"
-            qtd = row.get("Qtd", 0)
-            validade = row.get("Validade", "-")
-            acao = row.get("Ação / Etiqueta", "")
-            ronda = row.get("Ronda Hoje", "")
+                produto = row.get("Produto", "")
+                setor = row.get("Setor", "")
+                lote = row.get("Lote", "-") or "-"
+                qtd = row.get("Qtd", 0)
+                validade = row.get("Validade", "-")
+                acao = row.get("Ação / Etiqueta", "")
+                ronda = row.get("Ronda Hoje", "")
+                cod_consulta = str(row.get("EAN") or "").strip() or str(row.get("Código Reduzido") or row.get("ID"))
 
-            extra_custo = ""
-            if PODE_VER_CUSTOS:
-                total_lote = float(row.get("Total Lote (R$)", 0) or 0)
-                extra_custo = f' • Total: <b style="color:#E5E7EB;">R$ {total_lote:,.2f}</b>'
+                extra_custo = ""
+                if PODE_VER_CUSTOS:
+                    total_lote = float(row.get("Total Lote (R$)", 0) or 0)
+                    extra_custo = f' • Total: <b style="color:#E5E7EB;">R$ {total_lote:,.2f}</b>'
 
-            cards_html.append(
-                f'<div class="vp-card" style="border-left: 4px solid {borda_esq}; margin-bottom:0; padding:12px 14px;">'
-                f'<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">'
-                f'<div style="color:#F9FAFB; font-size:0.96rem; font-weight:700; line-height:1.25;">{produto}</div>'
-                f'<div style="flex-shrink:0;">{badge}</div>'
-                f'</div>'
-                f'<div style="color:#9CA3AF; font-size:0.8rem; margin-top:6px;">'
-                f'{setor} • Lote: <b style="color:#D1D5DB;">{lote}</b> • Qtd: <b style="color:#D1D5DB;">{qtd} un.</b>{extra_custo}'
-                f'</div>'
-                f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid #2A2F45; font-size:0.78rem;">'
-                f'<span style="color:#D1D5DB;">📅 Val.: <b>{validade}</b> ({dias}d)</span>'
-                f'<span style="color:#9CA3AF;">{ronda} • {acao}</span>'
-                f'</div>'
-                f'</div>'
-            )
-
-        cards_html.append("</div>")
-        st.markdown("".join(cards_html), unsafe_allow_html=True)
+                c_card, c_btn = st.columns([5.2, 1.1])
+                with c_card:
+                    st.markdown(
+                        f'<div class="vp-card" style="border-left: 4px solid {borda_esq}; margin-bottom:6px; padding:12px 14px;">'
+                        f'<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">'
+                        f'<div style="color:#F9FAFB; font-size:0.96rem; font-weight:700; line-height:1.25;">{produto}</div>'
+                        f'<div style="flex-shrink:0;">{badge}</div>'
+                        f'</div>'
+                        f'<div style="color:#9CA3AF; font-size:0.8rem; margin-top:6px;">'
+                        f'{setor} • Lote: <b style="color:#D1D5DB;">{lote}</b> • Qtd: <b style="color:#D1D5DB;">{qtd} un.</b>{extra_custo}'
+                        f'</div>'
+                        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid #2A2F45; font-size:0.78rem;">'
+                        f'<span style="color:#D1D5DB;">📅 Val.: <b>{validade}</b> ({dias}d)</span>'
+                        f'<span style="color:#9CA3AF;">{ronda} • {acao}</span>'
+                        f'</div>'
+                        f'</div>',
+                        unsafe_allow_html=True,
+                    )
+                with c_btn:
+                    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+                    st.button(
+                        "🔍 Ver",
+                        key=f"btn_ver_ficha_{chave}_{row['ID']}_{idx_card}",
+                        use_container_width=True,
+                        on_click=abrir_no_consultador,
+                        args=(cod_consulta,),
+                    )
 
     # --- ABAS HORIZONTAIS POR SEÇÃO DO MERCADO ---
     df_base_tabs = df_filtrado.rename(columns={"Info_Conferencia": "Ronda Hoje"})
@@ -5451,24 +5464,42 @@ if nomes_abas:
                 df_mes = df_rel[df_rel["Mes_Ano"] == mes_escolhido]
                 baixas_mes = df_mes[df_mes["acao"] == "BAIXA"]
 
-                evitado_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["valor_total"].sum())
-                qtd_evitado_mes = int(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["quantidade"].sum())
+                evitado_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)][
+                                        "valor_total"].sum())
+                qtd_evitado_mes = int(
+                    baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]["quantidade"].sum())
 
-                mask_perdas_mes = baixas_mes["motivo"].astype(str).str.contains("Perda|Avaria", na=False)
-                perda_mes = float(baixas_mes[mask_perdas_mes]["valor_total"].sum())
-                qtd_perda_mes = int(baixas_mes[mask_perdas_mes]["quantidade"].sum())
+                mask_avaria_mes = baixas_mes["motivo"].astype(str).str.contains("Avaria", case=False, na=False)
+                mask_vencido_mes = baixas_mes["motivo"].astype(str).str.contains("Perda|Vencido|Descarte", case=False,
+                                                                                 na=False) & ~mask_avaria_mes
+                mask_perdas_totais_mes = mask_avaria_mes | mask_vencido_mes
 
-                normal_mes = float(baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Normal", na=False)]["valor_total"].sum())
+                avaria_mes = float(baixas_mes[mask_avaria_mes]["valor_total"].sum())
+                qtd_avaria_mes = int(baixas_mes[mask_avaria_mes]["quantidade"].sum())
+
+                vencido_mes = float(baixas_mes[mask_vencido_mes]["valor_total"].sum())
+                qtd_vencido_mes = int(baixas_mes[mask_vencido_mes]["quantidade"].sum())
+
+                perda_mes = avaria_mes + vencido_mes
+                qtd_perda_mes = qtd_avaria_mes + qtd_vencido_mes
+
+                normal_mes = float(
+                    baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Normal", na=False)]["valor_total"].sum())
                 entradas_mes = float(df_mes[df_mes["acao"].isin(["CADASTRO", "IMPORTACAO_LOTE"])]["valor_total"].sum())
 
                 total_critico_mes = evitado_mes + perda_mes
                 taxa_recuperacao = (evitado_mes / total_critico_mes * 100.0) if total_critico_mes > 0 else 100.0
 
-                rm1, rm2, rm3, rm4 = st.columns(4)
+                rm1, rm2, rm3, rm4, rm5 = st.columns(5)
                 rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
-                rm2.metric("📉 Perda / Avaria / Descarte", f"R$ {perda_mes:,.2f}", delta=f"-{qtd_perda_mes} un. perdidas" if qtd_perda_mes > 0 else "0 un.", delta_color="inverse")
-                rm3.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%", help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
-                rm4.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}", delta=f"R$ {normal_mes:,.2f} venda normal")
+                rm2.metric("⛔ Perda (Vencido)", f"R$ {vencido_mes:,.2f}",
+                           delta=f"-{qtd_vencido_mes} un." if qtd_vencido_mes > 0 else "0 un.", delta_color="inverse")
+                rm3.metric("💔 Perda (Avaria)", f"R$ {avaria_mes:,.2f}",
+                           delta=f"-{qtd_avaria_mes} un." if qtd_avaria_mes > 0 else "0 un.", delta_color="inverse")
+                rm4.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%",
+                           help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
+                rm5.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}",
+                           delta=f"R$ {normal_mes:,.2f} venda normal")
 
                 st.divider()
 
@@ -5483,12 +5514,19 @@ if nomes_abas:
                         baixas_todas["Prejuízo Evitado"] = baixas_todas.apply(
                             lambda r: r["valor_total"] if "Promoção" in str(r.get("motivo") or "") else 0.0, axis=1
                         )
-                        baixas_todas["Perda / Avaria"] = baixas_todas.apply(
-                            lambda r: r["valor_total"] if ("Perda" in str(r.get("motivo") or "") or "Avaria" in str(
-                                r.get("motivo") or "")) else 0.0, axis=1
+                        baixas_todas["Perda (Vencido)"] = baixas_todas.apply(
+                            lambda r: r["valor_total"] if (
+                                    ("Perda" in str(r.get("motivo") or "") or "Vencido" in str(
+                                        r.get("motivo") or "") or "Descarte" in str(r.get("motivo") or ""))
+                                    and "Avaria" not in str(r.get("motivo") or "")
+                            ) else 0.0, axis=1
+                        )
+                        baixas_todas["Avaria"] = baixas_todas.apply(
+                            lambda r: r["valor_total"] if "Avaria" in str(r.get("motivo") or "") else 0.0, axis=1
                         )
                         df_ev = (
-                            baixas_todas.groupby("Mes_Ano", as_index=False)[["Prejuízo Evitado", "Perda / Avaria"]]
+                            baixas_todas.groupby("Mes_Ano", as_index=False)[
+                                ["Prejuízo Evitado", "Perda (Vencido)", "Avaria"]]
                             .sum()
                             .sort_values("Mes_Ano")
                         )
@@ -5496,7 +5534,7 @@ if nomes_abas:
 
                         df_long = df_ev.melt(
                             id_vars=["Mês"],
-                            value_vars=["Prejuízo Evitado", "Perda / Avaria"],
+                            value_vars=["Prejuízo Evitado", "Perda (Vencido)", "Avaria"],
                             var_name="Tipo",
                             value_name="Valor",
                         )
@@ -5505,13 +5543,13 @@ if nomes_abas:
                         )
 
                         escala_cor = alt.Scale(
-                            domain=["Prejuízo Evitado", "Perda / Avaria"],
-                            range=["#10B981", "#EF4444"],
+                            domain=["Prejuízo Evitado", "Perda (Vencido)", "Avaria"],
+                            range=["#10B981", "#EF4444", "#A855F7"],
                         )
 
                         barras = (
                             alt.Chart(df_long)
-                            .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=48)
+                            .mark_bar(cornerRadiusTopLeft=6, cornerRadiusTopRight=6, size=32)
                             .encode(
                                 x=alt.X("Mês:N", title=None, axis=alt.Axis(labelAngle=0, labelColor="#D1D5DB")),
                                 xOffset="Tipo:N",
@@ -5532,7 +5570,7 @@ if nomes_abas:
 
                         textos = (
                             alt.Chart(df_long)
-                            .mark_text(dy=-8, fontSize=12, fontWeight="bold", color="#F9FAFB")
+                            .mark_text(dy=-8, fontSize=11, fontWeight="bold", color="#F9FAFB")
                             .encode(
                                 x=alt.X("Mês:N"),
                                 xOffset="Tipo:N",
@@ -5553,14 +5591,15 @@ if nomes_abas:
 
                 with col_g2:
                     st.markdown(f"**🎯 Proporção em {mapa_meses[mes_escolhido]}**")
-                    if (evitado_mes + perda_mes) > 0:
+                    if (evitado_mes + vencido_mes + avaria_mes) > 0:
                         df_donut = pd.DataFrame([
                             {"Categoria": "Prejuízo Evitado", "Valor": evitado_mes},
-                            {"Categoria": "Perda / Avaria", "Valor": perda_mes},
+                            {"Categoria": "Perda (Vencido)", "Valor": vencido_mes},
+                            {"Categoria": "Avaria", "Valor": avaria_mes},
                         ])
                         escala_donut = alt.Scale(
-                            domain=["Prejuízo Evitado", "Perda / Avaria"],
-                            range=["#10B981", "#EF4444"],
+                            domain=["Prejuízo Evitado", "Perda (Vencido)", "Avaria"],
+                            range=["#10B981", "#EF4444", "#A855F7"],
                         )
                         chart_donut = (
                             alt.Chart(df_donut)
@@ -5585,49 +5624,85 @@ if nomes_abas:
                     else:
                         st.info("Sem dados críticos neste mês.")
 
+                # --- DETALHAMENTO DE PERDAS E AVARIAS POR PRODUTO + MOTIVO ---
+                st.markdown(f"**🧾 Detalhamento de Perdas & Avarias em {mapa_meses[mes_escolhido]} (Produto + Motivo)**")
+                df_perdas_detalhe = baixas_mes[mask_perdas_totais_mes].copy()
+                if not df_perdas_detalhe.empty:
+                    def _simplificar_motivo(m):
+                        m_str = str(m or "").lower()
+                        if "avaria" in m_str or "danificad" in m_str:
+                            return "Avaria"
+                        if "vencid" in m_str or "descarte" in m_str or "perda" in m_str:
+                            return "Vencido"
+                        return str(m or "Outro")
+
+
+                    df_perdas_detalhe["Motivo_Curto"] = df_perdas_detalhe["motivo"].apply(_simplificar_motivo)
+                    df_det_exib = df_perdas_detalhe[
+                        ["Data_Fmt", "produto_nome", "Motivo_Curto", "quantidade", "valor_total", "detalhes"]
+                    ].rename(columns={
+                        "Data_Fmt": "Data/Hora",
+                        "produto_nome": "Produto",
+                        "Motivo_Curto": "Motivo",
+                        "quantidade": "Qtd",
+                        "valor_total": "Perda (R$)",
+                        "detalhes": "Detalhes / Obs",
+                    }).sort_values(by="Perda (R$)", ascending=False)
+
+                    st.dataframe(
+                        df_det_exib,
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+                    )
+                else:
+                    st.success("Nenhuma perda ou avaria registrada neste mês!")
+
                 col_rk1, col_rk2 = st.columns(2)
                 with col_rk1:
-                    st.markdown(f"**🔴 Maiores Perdas & Avarias em {mapa_meses[mes_escolhido]}**")
-                    df_perdas_prod = baixas_mes[mask_perdas_mes]
-                    if not df_perdas_prod.empty:
-                        top_perdas = (
-                            df_perdas_prod.groupby("produto_nome", as_index=False)
+                    st.markdown(f"**🔴 Top Perdas (Vencimento) em {mapa_meses[mes_escolhido]}**")
+                    df_venc_prod = baixas_mes[mask_vencido_mes]
+                    if not df_venc_prod.empty:
+                        top_venc = (
+                            df_venc_prod.groupby("produto_nome", as_index=False)
                             .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
                             .sort_values(by="Perda_RS", ascending=False)
                             .head(10)
                             .rename(columns={"produto_nome": "Produto", "Perda_RS": "Perda (R$)"})
                         )
                         st.dataframe(
-                            top_perdas,
+                            top_venc,
                             use_container_width=True,
                             hide_index=True,
                             column_config={"Perda (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
                         )
                     else:
-                        st.success("Nenhuma perda ou avaria registrada neste mês!")
+                        st.success("Nenhuma perda por vencimento neste mês!")
 
                 with col_rk2:
-                    st.markdown(f"**🟢 Mais Recuperados na Promoção em {mapa_meses[mes_escolhido]}**")
-                    df_evit_prod = baixas_mes[baixas_mes["motivo"].astype(str).str.contains("Promoção", na=False)]
-                    if not df_evit_prod.empty:
-                        top_evit = (
-                            df_evit_prod.groupby("produto_nome", as_index=False)
-                            .agg(Qtd=("quantidade", "sum"), Salvo_RS=("valor_total", "sum"))
-                            .sort_values(by="Salvo_RS", ascending=False)
+                    st.markdown(f"**🟣 Top Avarias Físicas em {mapa_meses[mes_escolhido]}**")
+                    df_av_prod = baixas_mes[mask_avaria_mes]
+                    if not df_av_prod.empty:
+                        top_av = (
+                            df_av_prod.groupby("produto_nome", as_index=False)
+                            .agg(Qtd=("quantidade", "sum"), Perda_RS=("valor_total", "sum"))
+                            .sort_values(by="Perda_RS", ascending=False)
                             .head(10)
-                            .rename(columns={"produto_nome": "Produto", "Salvo_RS": "Prejuízo Evitado (R$)"})
+                            .rename(columns={"produto_nome": "Produto", "Perda_RS": "Avaria (R$)"})
                         )
                         st.dataframe(
-                            top_evit,
+                            top_av,
                             use_container_width=True,
                             hide_index=True,
-                            column_config={"Prejuízo Evitado (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
+                            column_config={"Avaria (R$)": st.column_config.NumberColumn(format="R$ %.2f")},
                         )
                     else:
-                        st.info("Nenhuma venda promocional registrada neste mês.")
+                        st.success("Nenhuma avaria registrada neste mês!")
 
                 if not df_mes.empty:
-                    csv_mes = df_mes[["Data_Fmt", "usuario_nome", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]].rename(columns={
+                    csv_mes = df_mes[
+                        ["Data_Fmt", "usuario_nome", "acao", "motivo", "produto_nome", "lote", "quantidade",
+                         "valor_total", "detalhes"]].rename(columns={
                         "Data_Fmt": "Data/Hora",
                         "usuario_nome": "Responsável",
                         "acao": "Ação",
