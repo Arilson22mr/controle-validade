@@ -2095,6 +2095,66 @@ def renderizar_painel_rede(sessao):
             elif eh_avariado:
                 urgentes += 1
                 risco_30d += val_lote
+                st_txt = "🟣 AVARIADO"
+            elif dias <= 7:
+                urgentes += 1
+                risco_30d += val_lote
+                st_txt = "🟠 URGENTE (≤7d)"
+            elif dias <= 30:
+                atencao += 1
+                risco_30d += val_lote
+                st_txt = "🟡 ATENÇÃO (≤30d)"
+            else:
+                st_txt = None
+
+            if st_txt is not None:
+                linhas_criticas_rede.append({
+                    "Status": st_txt,
+                    "Filial": mapa_nomes_filiais.get(fid, f"ID {fid}"),
+                    "Setor": setor_item,
+                    "Produto": p.get("nome", ""),
+                    "Lote": lote_exib,
+                    "Qtd": qtd,
+                    "Validade": d_val.strftime("%d/%m/%Y"),
+                    "Dias Restantes": dias,
+                    "Total Risco (R$)": round(val_lote, 2),
+                })
+
+        # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
+    evitado_rede_total = 0.0
+    perda_rede_total = 0.0
+
+    for a in aud_periodo:
+        if str(a.get("acao") or "") != "BAIXA":
+            continue
+        fid_a = a.get("loja_id")
+        if fid_a not in resumo_por_filial:
+            continue
+        motivo_a = str(a.get("motivo") or "")
+        valor_a = float(a.get("valor_total") or 0.0)
+
+        if "Promoção" in motivo_a:
+            resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
+            if fid_a in ids_filtro:
+                evitado_rede_total += valor_a
+        elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
+            resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
+            if fid_a in ids_filtro:
+                perda_rede_total += valor_a
+
+    # KPIs executivos no topo do Painel da Rede
+    kr1, kr2, kr3, kr4, kr5 = st.columns(5)
+    kr1.metric("📦 Lotes Ativos", total_lotes)
+    kr2.metric("🔴 Vencidos", vencidos)
+    kr3.metric("🟠 Urgentes / Avariados", urgentes)
+    kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
+    kr5.metric(
+        "🛡️ Prejuízo Evitado",
+        f"R$ {evitado_rede_total:,.2f}",
+        delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
+    )
+
+    st.divider()
     st.subheader("🏆 Ranking de Lojas — Desempenho da Rede")
     lista_ranking = []
     for fid, info in resumo_por_filial.items():
@@ -2125,16 +2185,16 @@ def renderizar_painel_rede(sessao):
         with c_camp:
             st.markdown(
                 f"""
-                    <div style="background:rgba(16,185,129,0.12); border:1px solid #10B981; border-left:5px solid #10B981;
-                                border-radius:10px; padding:12px 16px; margin-bottom:10px;">
-                        <div style="color:#10B981; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🏆 Loja Campeã</div>
-                        <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{campea['Filial']}</div>
-                        <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
-                            Eficiência: <b>{campea['Eficiência (%)']:.1f}%</b> •
-                            Evitado: <b>R$ {campea['Prejuízo Evitado (R$)']:,.2f}</b>
+                        <div style="background:rgba(16,185,129,0.12); border:1px solid #10B981; border-left:5px solid #10B981;
+                                    border-radius:10px; padding:12px 16px; margin-bottom:10px;">
+                            <div style="color:#10B981; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🏆 Loja Campeã</div>
+                            <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{campea['Filial']}</div>
+                            <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
+                                Eficiência: <b>{campea['Eficiência (%)']:.1f}%</b> •
+                                Evitado: <b>R$ {campea['Prejuízo Evitado (R$)']:,.2f}</b>
+                            </div>
                         </div>
-                    </div>
-                    """,
+                        """,
                 unsafe_allow_html=True,
             )
 
@@ -2142,16 +2202,16 @@ def renderizar_painel_rede(sessao):
             if len(df_rank) > 1:
                 st.markdown(
                     f"""
-                        <div style="background:rgba(239,68,68,0.12); border:1px solid #EF4444; border-left:5px solid #EF4444;
-                                    border-radius:10px; padding:12px 16px; margin-bottom:10px;">
-                            <div style="color:#EF4444; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🚨 Loja em Alerta</div>
-                            <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{alerta['Filial']}</div>
-                            <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
-                                Perda: <b>R$ {alerta['Perda Descarte (R$)']:,.2f}</b> •
-                                Risco ≤30d: <b>R$ {alerta['Risco ≤30d (R$)']:,.2f}</b>
+                            <div style="background:rgba(239,68,68,0.12); border:1px solid #EF4444; border-left:5px solid #EF4444;
+                                        border-radius:10px; padding:12px 16px; margin-bottom:10px;">
+                                <div style="color:#EF4444; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🚨 Loja em Alerta</div>
+                                <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{alerta['Filial']}</div>
+                                <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
+                                    Perda: <b>R$ {alerta['Perda Descarte (R$)']:,.2f}</b> •
+                                    Risco ≤30d: <b>R$ {alerta['Risco ≤30d (R$)']:,.2f}</b>
+                                </div>
                             </div>
-                        </div>
-                        """,
+                            """,
                     unsafe_allow_html=True,
                 )
 
