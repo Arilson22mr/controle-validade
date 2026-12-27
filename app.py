@@ -4739,78 +4739,78 @@ if dados_processados:
         ]
 
 
-        # --- FUNÇÃO DE CARDS ESTILO APLICATIVO (SEMÁFORO DE VALIDADE) ---
-        def renderizar_lista_em_cards(df_alvo, chave="todos"):
-            if df_alvo.empty:
-                st.info("Nenhum produto encontrado com esses filtros.")
-                return
+    # --- FUNÇÃO DE CARDS ESTILO APLICATIVO (SEMÁFORO DE VALIDADE) ---
+    def renderizar_lista_em_cards(df_alvo, chave="todos"):
+        if df_alvo.empty:
+            st.info("Nenhum produto encontrado com esses filtros.")
+            return
 
-            modo_tabela = st.toggle("📊 Ver em modo tabela (planilha)", value=False, key=f"modo_tab_{chave}")
-            if modo_tabela:
-                st.dataframe(df_alvo[colunas_visiveis], use_container_width=True, hide_index=True)
-                return
+        modo_tabela = st.toggle("📊 Ver em modo tabela (planilha)", value=False, key=f"modo_tab_{chave}")
+        if modo_tabela:
+            st.dataframe(df_alvo[colunas_visiveis], use_container_width=True, hide_index=True)
+            return
 
-            for idx_card, (_, row) in enumerate(df_alvo.iterrows()):
-                status = str(row.get("Status", "")).upper()
-                dias = int(row.get("Dias Restantes", 0)) if pd.notna(row.get("Dias Restantes")) else 0
+        for idx_card, (_, row) in enumerate(df_alvo.iterrows()):
+            status = str(row.get("Status", "")).upper()
+            dias = int(row.get("Dias Restantes", 0)) if pd.notna(row.get("Dias Restantes")) else 0
 
-                if "VENCIDO" in status:
-                    badge = '<span class="vp-badge-vencido" translate="no">VENCIDO</span>'
-                    borda_esq = "#EF4444"
-                elif "AVARIADO" in status:
-                    badge = '<span class="vp-badge-alerta" translate="no" style="border-color:#A855F7; color:#C084FC; background:rgba(168,85,247,0.16);">AVARIADO</span>'
-                    borda_esq = "#A855F7"
-                elif "URGENTE" in status or dias <= 7:
-                    badge = f'<span class="vp-badge-alerta" translate="no">EM {dias} DIAS</span>'
-                    borda_esq = "#F59E0B"
-                elif "ATEN" in status or dias <= 30:
-                    badge = f'<span class="vp-badge-alerta" translate="no">{dias} DIAS</span>'
-                    borda_esq = "#FBBF24"
-                else:
-                    badge = '<span class="vp-badge-ok" translate="no">NO PRAZO</span>'
-                    borda_esq = "#22C55E"
+            if "VENCIDO" in status:
+                badge = '<span class="vp-badge-vencido" translate="no">VENCIDO</span>'
+                borda_esq = "#EF4444"
+            elif "AVARIADO" in status:
+                badge = '<span class="vp-badge-alerta" translate="no" style="border-color:#A855F7; color:#C084FC; background:rgba(168,85,247,0.16);">AVARIADO</span>'
+                borda_esq = "#A855F7"
+            elif "URGENTE" in status or dias <= 7:
+                badge = f'<span class="vp-badge-alerta" translate="no">EM {dias} DIAS</span>'
+                borda_esq = "#F59E0B"
+            elif "ATEN" in status or dias <= 30:
+                badge = f'<span class="vp-badge-alerta" translate="no">{dias} DIAS</span>'
+                borda_esq = "#FBBF24"
+            else:
+                badge = '<span class="vp-badge-ok" translate="no">NO PRAZO</span>'
+                borda_esq = "#22C55E"
 
-                produto = row.get("Produto", "")
-                setor = row.get("Setor", "")
-                lote = row.get("Lote", "-") or "-"
-                qtd = row.get("Qtd", 0)
-                validade = row.get("Validade", "-")
-                acao = row.get("Ação / Etiqueta", "")
-                ronda = row.get("Ronda Hoje", "")
-                cod_consulta = str(row.get("EAN") or "").strip() or str(row.get("Código Reduzido") or row.get("ID"))
+            produto = row.get("Produto", "")
+            setor = row.get("Setor", "")
+            lote = row.get("Lote", "-") or "-"
+            qtd = row.get("Qtd", 0)
+            validade = row.get("Validade", "-")
+            acao = row.get("Ação / Etiqueta", "")
+            ronda = row.get("Ronda Hoje", "")
+            cod_consulta = str(row.get("EAN") or "").strip() or str(row.get("Código Reduzido") or row.get("ID"))
 
-                extra_custo = ""
-                if PODE_VER_CUSTOS:
-                    total_lote = float(row.get("Total Lote (R$)", 0) or 0)
-                    extra_custo = f' • Total: <b style="color:#E5E7EB;">R$ {total_lote:,.2f}</b>'
+            extra_custo = ""
+            if PODE_VER_CUSTOS:
+                total_lote = float(row.get("Total Lote (R$)", 0) or 0)
+                extra_custo = f' • Total: <b style="color:#E5E7EB;">R$ {total_lote:,.2f}</b>'
 
-                c_card, c_btn = st.columns([5.2, 1.1])
-                with c_card:
-                    st.markdown(
-                        f'<div class="vp-card" style="border-left: 4px solid {borda_esq}; margin-bottom:6px; padding:12px 14px;">'
-                        f'<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">'
-                        f'<div style="color:#F9FAFB; font-size:0.96rem; font-weight:700; line-height:1.25;">{produto}</div>'
-                        f'<div style="flex-shrink:0;">{badge}</div>'
-                        f'</div>'
-                        f'<div style="color:#9CA3AF; font-size:0.8rem; margin-top:6px;">'
-                        f'{setor} • Lote: <b style="color:#D1D5DB;">{lote}</b> • Qtd: <b style="color:#D1D5DB;">{qtd} un.</b>{extra_custo}'
-                        f'</div>'
-                        f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid #2A2F45; font-size:0.78rem;">'
-                        f'<span style="color:#D1D5DB;">📅 Val.: <b>{validade}</b> ({dias}d)</span>'
-                        f'<span style="color:#9CA3AF;">{ronda} • {acao}</span>'
-                        f'</div>'
-                        f'</div>',
-                        unsafe_allow_html=True,
-                    )
-                with c_btn:
-                    st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
-                    st.button(
-                        "🔍 Ver",
-                        key=f"btn_ver_ficha_{chave}_{row['ID']}_{idx_card}",
-                        use_container_width=True,
-                        on_click=abrir_no_consultador,
-                        args=(cod_consulta,),
-                    )
+            c_card, c_btn = st.columns([5.2, 1.1])
+            with c_card:
+                st.markdown(
+                    f'<div class="vp-card" style="border-left: 4px solid {borda_esq}; margin-bottom:6px; padding:12px 14px;">'
+                    f'<div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">'
+                    f'<div style="color:#F9FAFB; font-size:0.96rem; font-weight:700; line-height:1.25;">{produto}</div>'
+                    f'<div style="flex-shrink:0;">{badge}</div>'
+                    f'</div>'
+                    f'<div style="color:#9CA3AF; font-size:0.8rem; margin-top:6px;">'
+                    f'{setor} • Lote: <b style="color:#D1D5DB;">{lote}</b> • Qtd: <b style="color:#D1D5DB;">{qtd} un.</b>{extra_custo}'
+                    f'</div>'
+                    f'<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-top:8px; padding-top:8px; border-top:1px solid #2A2F45; font-size:0.78rem;">'
+                    f'<span style="color:#D1D5DB;">📅 Val.: <b>{validade}</b> ({dias}d)</span>'
+                    f'<span style="color:#9CA3AF;">{ronda} • {acao}</span>'
+                    f'</div>'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+            with c_btn:
+                st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+                st.button(
+                    "🔍 Ver",
+                    key=f"btn_ver_ficha_{chave}_{row['ID']}_{idx_card}",
+                    use_container_width=True,
+                    on_click=abrir_no_consultador,
+                    args=(cod_consulta,),
+                )
 
     # --- ABAS HORIZONTAIS POR SEÇÃO DO MERCADO ---
     df_base_tabs = df_filtrado.rename(columns={"Info_Conferencia": "Ronda Hoje"})
