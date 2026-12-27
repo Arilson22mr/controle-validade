@@ -795,10 +795,11 @@ def buscar_por_codigo_ou_ean(produtos, termo):
         cod_id = str(p.get("id") or "").strip()
         cod_int = str(p.get("codigo_interno") or "").strip().upper()
         ean = str(p.get("ean") or "").strip()
+        cod_red = str(formatar_codigo_reduzido(p.get("id"), p.get("ean")) or "").strip().upper()
         nome = str(p.get("nome") or "").strip().upper()
 
-        # Prioridade 1: bateu exato no código reduzido (id ou codigo_interno) ou no EAN
-        if termo_limpo in (cod_id, cod_int, ean):
+        # Prioridade 1: bateu exato no código reduzido (6 dígitos, id ou codigo_interno) ou no EAN
+        if termo_limpo in (cod_id, cod_int, ean, cod_red):
             resultados.insert(0, p)
         # Prioridade 2: está contido no nome do produto
         elif termo_limpo in nome:
@@ -1389,6 +1390,38 @@ def verificar_login():
                         "usuario": usuario_obj,
                     }
                     return True
+
+            elif param_modo == "rede" and param_cod:
+                rede_obj = buscar_rede_por_codigo(param_cod)
+                if rede_obj:
+                    liberado_rede, _, _, _ = avaliar_status_assinatura(rede_obj)
+                    if liberado_rede:
+                        res_filiais = (
+                            supabase.table("lojas")
+                            .select("*")
+                            .eq("rede_id", rede_obj["id"])
+                            .eq("ativo", True)
+                            .order("id")
+                            .execute()
+                        )
+                        filiais = res_filiais.data or []
+                        if filiais:
+                            st.session_state["sessao_vp"] = {
+                                "tipo": "rede",
+                                "rede": rede_obj,
+                                "filiais": filiais,
+                                "codigo": str(param_cod).strip(),
+                                "senha": rede_obj.get("senha_matriz", ""),
+                            }
+                            return True
+
+            elif param_modo == "super_admin":
+                st.session_state["sessao_vp"] = {
+                    "tipo": "super_admin",
+                    "codigo": "SUPERADMIN",
+                }
+                return True
+
             st.query_params.clear()
         else:
             st.query_params.clear()
@@ -1467,8 +1500,11 @@ def verificar_login():
                     sessao_obj, erro_msg = autenticar_acesso("SUPERADMIN", senha_sa, modo="super_admin")
                     if sessao_obj:
                         st.session_state["sessao_vp"] = sessao_obj
+                        usuario_id = "superadmin"
                         st.query_params["m"] = "super_admin"
                         st.query_params["l"] = "SUPERADMIN"
+                        st.query_params["u"] = usuario_id
+                        st.query_params["t"] = gerar_token_sessao("super_admin", "SUPERADMIN", usuario_id)
                         st.query_params.pop("s", None)
                         st.rerun()
                     else:
@@ -1709,7 +1745,12 @@ def renderizar_painel_super_admin(sessao):
                 e1, e2, e3, e4 = st.columns([2.4, 1.4, 1.4, 1.8])
                 ed_nome_lj = e1.text_input("Nome da Loja *", value=loja_alvo["nome_loja"])
                 ed_cod_lj = e2.text_input("Código de Acesso *", value=str(loja_alvo.get("codigo_loja") or loja_alvo["id"]))
-                ed_senha_lj = e3.text_input("Senha Admin da Loja *", value=str(loja_alvo.get("senha") or ""))
+                ed_senha_lj = e3.text_input(
+                    "Nova Senha Admin (opcional)",
+                    value="",
+                    type="password",
+                    placeholder="Em branco mantém a atual",
+                )
                 ed_tg_lj = e4.text_input("Telegram Chat ID", value=str(loja_alvo.get("telegram_chat_id") or ""))
 
                 e5, e6, e7, e8 = st.columns([2.0, 1.4, 1.4, 1.6])
@@ -1738,21 +1779,19 @@ def renderizar_painel_super_admin(sessao):
                 ed_venc_lj = e8.date_input("Vencimento Assinatura", value=venc_padrao_ed)
 
                 if st.form_submit_button("💾 Salvar Alterações da Loja", type="primary"):
-                    if ed_nome_lj.strip() and ed_cod_lj.strip() and ed_senha_lj.strip():
-                        senha_edit_lj = ed_senha_lj.strip()
-                        if senha_edit_lj != str(loja_alvo.get("senha") or "").strip():
-                            senha_edit_lj = gerar_hash_senha(senha_edit_lj)
-
+                    if ed_nome_lj.strip() and ed_cod_lj.strip():
                         payload_up = {
                             "nome_loja": ed_nome_lj.strip(),
                             "codigo_loja": ed_cod_lj.strip(),
-                            "senha": senha_edit_lj,
                             "telegram_chat_id": ed_tg_lj.strip() or None,
                             "rede_id": opcoes_rede_vinculo[ed_rede_lbl],
                             "plano": ed_plano_lj,
                             "valor_mensal": float(ed_valor_lj),
                             "vencimento_assinatura": ed_venc_lj.strftime("%Y-%m-%d"),
                         }
+                        if ed_senha_lj.strip():
+                            payload_up["senha"] = gerar_hash_senha(ed_senha_lj.strip())
+
                         ok_up, aviso_up = _executar_update_com_fallback_saas(
                             "lojas",
                             id_lj,
@@ -1767,7 +1806,7 @@ def renderizar_painel_super_admin(sessao):
                         else:
                             st.error(aviso_up)
                     else:
-                        st.error("Nome, Código de Acesso e Senha são obrigatórios.")
+                        st.error("Nome e Código de Acesso são obrigatórios.")
         else:
             st.info("Nenhuma loja cadastrada ainda.")
 
@@ -2165,39 +2204,39 @@ def renderizar_painel_rede(sessao):
                     "Total Risco (R$)": round(val_lote, 2),
                 })
 
-                # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
-                evitado_rede_total = 0.0
-                perda_rede_total = 0.0
+        # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
+    evitado_rede_total = 0.0
+    perda_rede_total = 0.0
 
-                for a in aud_periodo:
-                    if str(a.get("acao") or "") != "BAIXA":
-                        continue
-                    fid_a = a.get("loja_id")
-                    if fid_a not in resumo_por_filial:
-                        continue
-                    motivo_a = str(a.get("motivo") or "")
-                    valor_a = float(a.get("valor_total") or 0.0)
+    for a in aud_periodo:
+        if str(a.get("acao") or "") != "BAIXA":
+            continue
+        fid_a = a.get("loja_id")
+        if fid_a not in resumo_por_filial:
+            continue
+        motivo_a = str(a.get("motivo") or "")
+        valor_a = float(a.get("valor_total") or 0.0)
 
-                    if "Promoção" in motivo_a:
-                        resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
-                        if fid_a in ids_filtro:
-                            evitado_rede_total += valor_a
-                    elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
-                        resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
-                        if fid_a in ids_filtro:
-                            perda_rede_total += valor_a
+        if "Promoção" in motivo_a:
+            resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
+            if fid_a in ids_filtro:
+                evitado_rede_total += valor_a
+        elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
+            resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
+            if fid_a in ids_filtro:
+                perda_rede_total += valor_a
 
-                # KPIs executivos no topo do Painel da Rede
-                kr1, kr2, kr3, kr4, kr5 = st.columns(5)
-                kr1.metric("📦 Lotes Ativos", total_lotes)
-                kr2.metric("🔴 Vencidos", vencidos)
-                kr3.metric("🟠 Urgentes / Avariados", urgentes)
-                kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
-                kr5.metric(
-                    "🛡️ Prejuízo Evitado",
-                    f"R$ {evitado_rede_total:,.2f}",
-                    delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
-                )
+    # KPIs executivos no topo do Painel da Rede
+    kr1, kr2, kr3, kr4, kr5 = st.columns(5)
+    kr1.metric("📦 Lotes Ativos", total_lotes)
+    kr2.metric("🔴 Vencidos", vencidos)
+    kr3.metric("🟠 Urgentes / Avariados", urgentes)
+    kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
+    kr5.metric(
+        "🛡️ Prejuízo Evitado",
+        f"R$ {evitado_rede_total:,.2f}",
+        delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
+    )
 
     st.divider()
     st.subheader("🏆 Ranking de Lojas — Desempenho da Rede")
@@ -5376,7 +5415,8 @@ if nomes_abas:
                                         try:
                                             registrar_conferencia_pvps(item_r, acao_escolhida_r, obs_prova_r)
                                             st.session_state.pop(f"cam_pvps_aberta_{id_r}", None)
-                                            st.cache_data.clear()
+                                            if sem_produto_na_gondola_r:
+                                                _listar_produtos_cache.clear()
                                             nome_user = (
                                                     usuario.get("nome")
                                                     or usuario.get("nome_usuario")
