@@ -19,12 +19,20 @@ def obter_segredo(chave: str, padrao: str = "") -> str:
     except Exception:
         return padrao
 
+def obter_app_secret() -> str:
+    salt = obter_segredo("APP_SESSION_SECRET", "").strip()
+    if not salt:
+        raise RuntimeError(
+            "APP_SESSION_SECRET não configurado. Defina essa variável no Railway ou no secrets.toml."
+        )
+    return salt
+
 def gerar_hash_senha(senha: str) -> str:
-    salt = obter_segredo("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
+    salt = obter_app_secret()
     return hmac.new(salt.encode("utf-8"), senha.encode("utf-8"), hashlib.sha256).hexdigest()
 
 def gerar_token_sessao(modo: str, loja_id: str, usuario_id: str) -> str:
-    salt = obter_segredo("APP_SESSION_SECRET", "vp_secret_padrao_troque_no_secrets")
+    salt = obter_app_secret()
     msg = f"{modo}|{loja_id}|{usuario_id}".encode("utf-8")
     return hmac.new(salt.encode("utf-8"), msg, hashlib.sha256).hexdigest()[:24]
 
