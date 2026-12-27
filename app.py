@@ -1339,21 +1339,16 @@ def verificar_login():
                 )
 
                 if res_loja.data:
-                    import ast
-                    import json
+                    if "|" in str(param_usuario):
+                        nome_u, cargo_u = str(param_usuario).split("|", 1)
+                    else:
+                        nome_u, cargo_u = str(param_usuario), "repositor"
 
-                    usuario_obj = param_usuario
-                    if isinstance(param_usuario, str):
-                        try:
-                            usuario_obj = json.loads(param_usuario)
-                        except Exception:
-                            try:
-                                usuario_obj = ast.literal_eval(param_usuario)
-                            except Exception:
-                                usuario_obj = {}
-
-                    if not isinstance(usuario_obj, dict):
-                        usuario_obj = {}
+                    usuario_obj = {
+                        "id": None,
+                        "nome": nome_u.strip() or "Admin",
+                        "cargo": cargo_u.strip().lower() or "repositor",
+                    }
 
                     st.session_state["sessao_vp"] = {
                         "tipo": "loja",
@@ -1396,7 +1391,14 @@ def verificar_login():
                     if sessao_obj:
                         st.session_state["sessao_vp"] = sessao_obj
                         usuario_raw = sessao_obj.get("usuario")
-                        usuario_id = str(usuario_raw.get("nome") if isinstance(usuario_raw, dict) else (usuario_raw or sessao_obj.get("nome") or "admin"))
+                        if isinstance(usuario_raw, dict):
+                            nome_u = str(usuario_raw.get("nome") or "admin")
+                            cargo_u = str(usuario_raw.get("cargo") or "repositor").strip().lower()
+                        else:
+                            nome_u = str(usuario_raw or sessao_obj.get("nome") or "admin")
+                            cargo_u = "admin"
+
+                        usuario_id = f"{nome_u}|{cargo_u}"
                         cod_l = str(codigo_digitado).strip()
                         st.query_params["m"] = "loja"
                         st.query_params["l"] = cod_l
@@ -1441,11 +1443,6 @@ def verificar_login():
                     else:
                         st.error(erro_msg)
     return False
-
-if not verificar_login():
-    st.stop()
-
-sessao_atual = st.session_state["sessao_vp"]
 
 # ==============================================================================
 # PAINEL DE ASSINATURAS & GESTÃO SAAS (SUPER-ADMIN)
@@ -2497,11 +2494,23 @@ if sessao_atual["tipo"] == "rede":
 # PAINEL OPERACIONAL DA LOJA (ADMIN / GERENTE / REPOSITOR)
 # ==============================================================================
 loja = sessao_atual["loja"]
-usuario = sessao_atual["usuario"]
 LOJA_ID = loja["id"]
-CARGO = usuario.get("cargo", "Admin")
 
-CARGO = str(usuario.get("cargo") or "admin").strip().lower()
+# Garante que 'usuario' exista como dict antes de ler o cargo
+usuario = sessao_atual.get("usuario")
+if not isinstance(usuario, dict) or not usuario.get("cargo"):
+    u_sessao = st.session_state.get("usuario")
+    if isinstance(u_sessao, dict) and u_sessao.get("cargo"):
+        usuario = u_sessao
+    else:
+        usuario = {
+            "nome": str(sessao_atual.get("nome") or "Usuário"),
+            "cargo": "repositor",
+        }
+    sessao_atual["usuario"] = usuario
+    st.session_state["sessao_vp"] = sessao_atual
+
+CARGO = str(usuario.get("cargo") or "repositor").strip().lower()
 
 PODE_VER_CUSTOS = CARGO in ("admin", "gerente")
 PODE_IMPORTAR_LOTE = CARGO in ("admin", "gerente")
@@ -4429,7 +4438,7 @@ with st.expander("⚡ Modo Ultrarrápido — Bipar em Série (Celular / Leitor)"
     b_rst.button("🔄 Resetar", use_container_width=True, key="btn_reset_serie", on_click=_serie_reset_tudo)
 
 with st.expander(titulo_expander, expanded=expandir_cadastro):
-    if True:  # antes era: if PODE_IMPORTAR_LOTE:
+    if PODE_IMPORTAR_LOTE:
         aba_unit, aba_avaria_perda, aba_lote = st.tabs([
             "📷 Cadastro",
             "⚠️ Avaria (Perda)",
