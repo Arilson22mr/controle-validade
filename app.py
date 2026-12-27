@@ -1823,7 +1823,8 @@ def renderizar_painel_super_admin(sessao):
                 st.rerun()
 
             filiais_da_rede = [f for f in todas_lojas if f.get("rede_id") == id_rd and f.get("ativo", True)]
-            if r_ent.button("🏢 Abrir Painel da Matriz", key=f"sa_ent_rd_{id_rd}", disabled=not filiais_da_rede, use_container_width=True):
+            if r_ent.button("🏢 Abrir Painel da Matriz", key=f"sa_ent_rd_{id_rd}", disabled=not filiais_da_rede,
+                            use_container_width=True):
                 st.session_state["sessao_vp"] = {
                     "tipo": "rede",
                     "rede": rede_alvo,
@@ -1834,58 +1835,57 @@ def renderizar_painel_super_admin(sessao):
                 }
                 st.rerun()
 
-                with st.form(f"form_sa_editar_rede_{id_rd}"):
-                    rc1, rc2, rc3 = st.columns([2.5, 1.5, 1.5])
-                    ed_nome_rd = rc1.text_input("Nome da Rede *", value=rede_alvo["nome_rede"])
-                    ed_cod_rd = rc2.text_input("Código da Rede *",
-                                               value=str(rede_alvo.get("codigo_rede") or rede_alvo["id"]))
-                    ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
+            with st.form(f"form_sa_editar_rede_{id_rd}"):
+                rc1, rc2, rc3 = st.columns([2.5, 1.5, 1.5])
+                ed_nome_rd = rc1.text_input("Nome da Rede *", value=rede_alvo["nome_rede"])
+                ed_cod_rd = rc2.text_input("Código da Rede *",
+                                           value=str(rede_alvo.get("codigo_rede") or rede_alvo["id"]))
+                ed_senha_rd = rc3.text_input("Senha da Matriz *", value=str(rede_alvo.get("senha_matriz") or ""))
 
-                    rc4, rc5, rc6 = st.columns([2, 1.5, 1.5])
-                    ed_plano_rd = rc4.text_input("Plano", value=str(rede_alvo.get("plano") or "Enterprise Rede"))
-                    ed_valor_rd = rc5.number_input("Mensalidade Rede (R$)", min_value=0.0,
-                                                   value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0,
-                                                   format="%.2f")
-                    venc_r_ed = date.today() + timedelta(days=30)
-                    if rede_alvo.get("vencimento_assinatura"):
-                        try:
-                            venc_r_ed = datetime.strptime(str(rede_alvo["vencimento_assinatura"])[:10],
-                                                          "%Y-%m-%d").date()
-                        except Exception:
-                            pass
-                    ed_venc_rd = rc6.date_input("Vencimento Rede", value=venc_r_ed)
+                rc4, rc5, rc6 = st.columns([2, 1.5, 1.5])
+                ed_plano_rd = rc4.text_input("Plano", value=str(rede_alvo.get("plano") or "Enterprise Rede"))
+                ed_valor_rd = rc5.number_input("Mensalidade Rede (R$)", min_value=0.0,
+                                               value=float(rede_alvo.get("valor_mensal") or 299.90), step=25.0,
+                                               format="%.2f")
+                venc_r_ed = date.today() + timedelta(days=30)
+                if rede_alvo.get("vencimento_assinatura"):
+                    try:
+                        venc_r_ed = datetime.strptime(str(rede_alvo["vencimento_assinatura"])[:10], "%Y-%m-%d").date()
+                    except Exception:
+                        pass
+                ed_venc_rd = rc6.date_input("Vencimento Rede", value=venc_r_ed)
 
-                    if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary"):
-                        if ed_nome_rd.strip() and ed_cod_rd.strip() and ed_senha_rd.strip():
-                            senha_edit_rd = ed_senha_rd.strip()
-                            if senha_edit_rd != str(rede_alvo.get("senha_matriz") or "").strip():
-                                senha_edit_rd = gerar_hash_senha(senha_edit_rd)
+                if st.form_submit_button("💾 Salvar Alterações da Rede", type="primary"):
+                    if ed_nome_rd.strip() and ed_cod_rd.strip() and ed_senha_rd.strip():
+                        senha_edit_rd = ed_senha_rd.strip()
+                        if senha_edit_rd != str(rede_alvo.get("senha_matriz") or "").strip():
+                            senha_edit_rd = gerar_hash_senha(senha_edit_rd)
 
-                            payload_rd = {
-                                "nome_rede": ed_nome_rd.strip(),
-                                "codigo_rede": ed_cod_rd.strip(),
-                                "senha_matriz": senha_edit_rd,
-                                "plano": ed_plano_rd.strip() or "Enterprise Rede",
-                                "valor_mensal": float(ed_valor_rd),
-                                "vencimento_assinatura": ed_venc_rd.strftime("%Y-%m-%d"),
-                            }
-                            ok_up, aviso_up = _executar_update_com_fallback_saas(
-                                "redes",
-                                id_rd,
-                                payload_rd,
-                                ["plano", "valor_mensal", "vencimento_assinatura"],
-                            )
-                            if ok_up:
-                                st.success("Dados da rede atualizados!")
-                                if aviso_up:
-                                    st.warning(aviso_up)
-                                st.rerun()
-                            else:
-                                st.error(aviso_up)
+                        payload_rd = {
+                            "nome_rede": ed_nome_rd.strip(),
+                            "codigo_rede": ed_cod_rd.strip(),
+                            "senha_matriz": senha_edit_rd,
+                            "plano": ed_plano_rd.strip() or "Enterprise Rede",
+                            "valor_mensal": float(ed_valor_rd),
+                            "vencimento_assinatura": ed_venc_rd.strftime("%Y-%m-%d"),
+                        }
+                        ok_up, aviso_up = _executar_update_com_fallback_saas(
+                            "redes",
+                            id_rd,
+                            payload_rd,
+                            ["plano", "valor_mensal", "vencimento_assinatura"],
+                        )
+                        if ok_up:
+                            st.success("Dados da rede atualizados!")
+                            if aviso_up:
+                                st.warning(aviso_up)
+                            st.rerun()
                         else:
-                            st.error("Nome, Código e Senha da Matriz são obrigatórios.")
-            else:
-                st.info("Nenhuma rede cadastrada ainda.")
+                            st.error(aviso_up)
+                    else:
+                        st.error("Nome, Código e Senha da Matriz são obrigatórios.")
+        else:
+            st.info("Nenhuma rede cadastrada ainda.")
 
     with aba_sa_novo:
         col_novo_lj, col_novo_rd = st.columns(2)
@@ -2000,30 +2000,30 @@ def renderizar_painel_rede(sessao):
     else:
         col_t, col_s = st.columns([6, 1])
 
-        with col_t:
-            st.markdown(
-                f"""
-                            <div class="vp-header" translate="no" style="margin-bottom: 12px;">
-                                <div>
-                                    <div style="font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 6px;">
-        <span style="color: #FFFFFF !important;">Validade</span><span style="color: #7C3AED !important;">Pro</span>
-    </div>
-                                    <p class="vp-header-sub">
-                                        🏢 <b>{rede['nome_rede']}</b> • Painel Executivo Multi-Loja • <b>{len(filiais)}</b> filial(is) conectada(s)
-                                    </p>
-                                </div>
-                                <div class="vp-header-badge">● Sistema Online</div>
-                            </div>
-                            """,
-                unsafe_allow_html=True,
-            )
+    with col_t:
+        st.markdown(
+            f"""
+                <div class="vp-header" translate="no" style="margin-bottom: 12px;">
+                    <div>
+                        <div style="font-size: 2rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 6px;">
+                            <span style="color: #FFFFFF !important;">Validade</span><span style="color: #7C3AED !important;">Pro</span>
+                        </div>
+                        <p class="vp-header-sub">
+                            🏢 <b>{rede['nome_rede']}</b> • Painel Executivo Multi-Loja • <b>{len(filiais)}</b> filial(is) conectada(s)
+                        </p>
+                    </div>
+                    <div class="vp-header-badge">● Sistema Online</div>
+                </div>
+                """,
+            unsafe_allow_html=True,
+        )
 
-        with col_s:
-            st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
-            if st.button("Sair 🔒", use_container_width=True, key="sair_rede"):
-                st.session_state["sessao_vp"] = None
-                st.query_params.clear()
-                st.rerun()
+    with col_s:
+        st.markdown("<div style='height: 18px;'></div>", unsafe_allow_html=True)
+        if st.button("Sair 🔒", use_container_width=True, key="sair_rede"):
+            st.session_state["sessao_vp"] = None
+            st.query_params.clear()
+            st.rerun()
 
     ids_filiais = [f["id"] for f in filiais]
     mapa_nomes_filiais = {f["id"]: f["nome_loja"] for f in filiais}
@@ -2165,39 +2165,39 @@ def renderizar_painel_rede(sessao):
                     "Total Risco (R$)": round(val_lote, 2),
                 })
 
-            # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
-        evitado_rede_total = 0.0
-        perda_rede_total = 0.0
+                # Soma as movimentações (Prejuízo Evitado e Perda/Avaria) do período selecionado
+                evitado_rede_total = 0.0
+                perda_rede_total = 0.0
 
-        for a in aud_periodo:
-            if str(a.get("acao") or "") != "BAIXA":
-                continue
-            fid_a = a.get("loja_id")
-            if fid_a not in resumo_por_filial:
-                continue
-            motivo_a = str(a.get("motivo") or "")
-            valor_a = float(a.get("valor_total") or 0.0)
+                for a in aud_periodo:
+                    if str(a.get("acao") or "") != "BAIXA":
+                        continue
+                    fid_a = a.get("loja_id")
+                    if fid_a not in resumo_por_filial:
+                        continue
+                    motivo_a = str(a.get("motivo") or "")
+                    valor_a = float(a.get("valor_total") or 0.0)
 
-            if "Promoção" in motivo_a:
-                resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
-                if fid_a in ids_filtro:
-                    evitado_rede_total += valor_a
-            elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
-                resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
-                if fid_a in ids_filtro:
-                    perda_rede_total += valor_a
+                    if "Promoção" in motivo_a:
+                        resumo_por_filial[fid_a]["Prejuízo Evitado (R$)"] += valor_a
+                        if fid_a in ids_filtro:
+                            evitado_rede_total += valor_a
+                    elif "Perda" in motivo_a or "Avaria" in motivo_a or "Vencido" in motivo_a or "Descarte" in motivo_a:
+                        resumo_por_filial[fid_a]["Perda Descarte (R$)"] += valor_a
+                        if fid_a in ids_filtro:
+                            perda_rede_total += valor_a
 
-        # KPIs executivos no topo do Painel da Rede
-        kr1, kr2, kr3, kr4, kr5 = st.columns(5)
-        kr1.metric("📦 Lotes Ativos", total_lotes)
-        kr2.metric("🔴 Vencidos", vencidos)
-        kr3.metric("🟠 Urgentes / Avariados", urgentes)
-        kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
-        kr5.metric(
-            "🛡️ Prejuízo Evitado",
-            f"R$ {evitado_rede_total:,.2f}",
-            delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
-        )
+                # KPIs executivos no topo do Painel da Rede
+                kr1, kr2, kr3, kr4, kr5 = st.columns(5)
+                kr1.metric("📦 Lotes Ativos", total_lotes)
+                kr2.metric("🔴 Vencidos", vencidos)
+                kr3.metric("🟠 Urgentes / Avariados", urgentes)
+                kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
+                kr5.metric(
+                    "🛡️ Prejuízo Evitado",
+                    f"R$ {evitado_rede_total:,.2f}",
+                    delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
+                )
 
     st.divider()
     st.subheader("🏆 Ranking de Lojas — Desempenho da Rede")
