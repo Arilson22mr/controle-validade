@@ -6,6 +6,11 @@ import requests
 import xml.etree.ElementTree as ET
 import hashlib
 import hmac
+import tempfile
+import barcode
+import time
+import altair as alt
+from barcode.writer import ImageWriter
 from fpdf import FPDF
 from supabase import create_client
 from datetime import datetime, date, timedelta
@@ -824,7 +829,7 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
     <script>
         (function() {{
             const statusEl = document.getElementById("status-scan-{widget_id}");
-            const filtroPlaceholder = "{alvo_placeholder}".toLowerCase();
+            const filtroPlaceholder = "{alvo_placeholder}".trim().toLowerCase();
             let jaLeu = false;
 
             function tocarBip() {{
@@ -845,15 +850,20 @@ def renderizar_leitor_ao_vivo(alvo_placeholder="bipe aqui", widget_id="reader_ca
             function enviarEanParaStreamlit(codigo) {{
                 try {{
                     const docPai = window.parent.document;
-                    const inputs = docPai.querySelectorAll('input[type="text"]');
-                    let campoAlvo = null;
+                    const inputs = Array.from(docPai.querySelectorAll('input[type="text"]'));
 
-                    for (const inp of inputs) {{
-                        const ph = (inp.getAttribute("placeholder") || "").toLowerCase();
-                        if (ph.includes(filtroPlaceholder)) {{
-                            campoAlvo = inp;
-                            break;
-                        }}
+                    // 1ª tentativa: correspondência EXATA do placeholder
+                    let campoAlvo = inputs.find((inp) => {{
+                        const ph = (inp.getAttribute("placeholder") || "").trim().toLowerCase();
+                        return ph === filtroPlaceholder;
+                    }});
+
+                    // 2ª tentativa (fallback): caso tenha sido passado só parte do placeholder
+                    if (!campoAlvo) {{
+                        campoAlvo = inputs.find((inp) => {{
+                            const ph = (inp.getAttribute("placeholder") || "").trim().toLowerCase();
+                            return ph.includes(filtroPlaceholder);
+                        }});
                     }}
 
                     if (campoAlvo) {{
@@ -973,11 +983,6 @@ FORMATOS_CARTAZ = {
     "A3V — Cartaz Grande Vertical": {"paper": "A3", "ori": "P", "cols": 1, "rows": 1},
     "A3H — Cartaz Grande Horizontal": {"paper": "A3", "ori": "L", "cols": 1, "rows": 1},
 }
-
-import tempfile
-import barcode
-from barcode.writer import ImageWriter
-
 
 def gerar_imagem_barcode_temp(ean_texto):
     ean_limpo = "".join(c for c in str(ean_texto or "") if c.isdigit())
@@ -1265,7 +1270,7 @@ def autenticar_acesso(codigo, senha, modo="loja"):
             "rede": rede_obj,
             "filiais": filiais,
             "codigo": codigo,
-            "senha": senha,
+            "usuario": "admin",
         }, None
 
     loja_obj = buscar_loja_por_codigo(codigo)
@@ -1313,35 +1318,33 @@ def autenticar_acesso(codigo, senha, modo="loja"):
                         "cargo": usr.get("cargo", "repositor").lower(),
                     },
                     "codigo": codigo,
-                    "senha": senha,
                 }, None
     except Exception:
         pass
 
-    # 2. Autenticação da senha principal da loja (admin) com hash + migração automática
-    senha_salva_loja = str(loja_obj.get("senha") or "").strip()
-    if senha_salva_loja and verificar_senha(senha, senha_salva_loja):
-        if senha_salva_loja == senha:
-            try:
-                supabase.table("lojas").update(
-                    {"senha": gerar_hash_senha(senha)}
-                ).eq("id", loja_id).execute()
-            except Exception:
-                pass
+        # 2. Autenticação da senha principal da loja (admin) com hash + migração automática
+        senha_salva_loja = str(loja_obj.get("senha") or "").strip()
+        if senha_salva_loja and verificar_senha(senha, senha_salva_loja):
+            if senha_salva_loja == senha:
+                try:
+                    supabase.table("lojas").update(
+                        {"senha": gerar_hash_senha(senha)}
+                    ).eq("id", loja_id).execute()
+                except Exception:
+                    pass
 
-        return {
-            "tipo": "loja",
-            "loja": loja_obj,
-            "usuario": {
-                "id": None,
-                "nome": f"Admin ({loja_obj['nome_loja']})",
-                "cargo": "admin",
-            },
-            "codigo": codigo,
-            "senha": senha,
-        }, None
+            return {
+                "tipo": "loja",
+                "loja": loja_obj,
+                "usuario": {
+                    "id": None,
+                    "nome": f"Admin ({loja_obj['nome_loja']})",
+                    "cargo": "admin",
+                },
+                "codigo": codigo,
+            }, None
 
-    return None, "Senha incorreta para esta loja. Verifique e tente novamente."
+        return None, "Senha incorreta para esta loja. Verifique e tente novamente."
 
 def verificar_login():
     if "sessao_vp" in st.session_state and st.session_state["sessao_vp"] is not None:
@@ -1371,25 +1374,54 @@ def verificar_login():
                 )
 
                 if res_loja.data:
-                    if "|" in str(param_usuario):
-                        nome_u, cargo_u = str(param_usuario).split("|", 1)
-                    else:
-                        nome_u, cargo_u = str(param_usuario), "repositor"
+                    loja_obj = res_loja.data[0]
+                    liberado_loja, _, _, _ = avaliar_status_assinatura(loja_obj)
+                    if liberado_loja:
+                        if "|" in str(param_usuario):
+                            nome_u, cargo_u = str(param_usuario).split("|", 1)
+                        else:
+                            nome_u, cargo_u = str(param_usuario), "repositor"
 
-                    usuario_obj = {
-                        "id": None,
-                        "nome": nome_u.strip() or "Admin",
-                        "cargo": cargo_u.strip().lower() or "repositor",
-                    }
+                        nome_u_limpo = nome_u.strip()
+                        cargo_u_limpo = cargo_u.strip().lower() or "repositor"
+                        eh_admin_principal = (
+                            cargo_u_limpo == "admin"
+                            and nome_u_limpo.startswith("Admin (")
+                        )
 
-                    st.session_state["sessao_vp"] = {
-                        "tipo": "loja",
-                        "modo": "loja",
-                        "loja": res_loja.data[0],
-                        "codigo_loja": param_cod,
-                        "usuario": usuario_obj,
-                    }
-                    return True
+                        usuario_obj = None
+                        if eh_admin_principal:
+                            usuario_obj = {
+                                "id": None,
+                                "nome": nome_u_limpo,
+                                "cargo": "admin",
+                            }
+                        else:
+                            res_u = (
+                                supabase.table("usuarios_loja")
+                                .select("id, nome, cargo, ativo")
+                                .eq("loja_id", loja_obj["id"])
+                                .eq("nome", nome_u_limpo)
+                                .limit(1)
+                                .execute()
+                            )
+                            if res_u.data and res_u.data[0].get("ativo", True):
+                                u_db = res_u.data[0]
+                                usuario_obj = {
+                                    "id": u_db["id"],
+                                    "nome": u_db["nome"],
+                                    "cargo": str(u_db.get("cargo") or cargo_u_limpo).lower(),
+                                }
+
+                        if usuario_obj is not None:
+                            st.session_state["sessao_vp"] = {
+                                "tipo": "loja",
+                                "modo": "loja",
+                                "loja": loja_obj,
+                                "codigo_loja": param_cod,
+                                "usuario": usuario_obj,
+                            }
+                            return True
 
             elif param_modo == "rede" and param_cod:
                 rede_obj = buscar_rede_por_codigo(param_cod)
@@ -1411,7 +1443,7 @@ def verificar_login():
                                 "rede": rede_obj,
                                 "filiais": filiais,
                                 "codigo": str(param_cod).strip(),
-                                "senha": rede_obj.get("senha_matriz", ""),
+                                "usuario": "admin",
                             }
                             return True
 
@@ -2318,7 +2350,7 @@ def renderizar_painel_rede(sessao):
         "Bata o olho para identificar quais unidades estão recuperando mais em promoção e quais estão com a barra de perda mais alta.")
 
     if not df_rank.empty:
-        import altair as alt
+
 
         df_comp_filiais = df_rank[["Filial", "Prejuízo Evitado (R$)", "Perda Descarte (R$)"]].copy()
         df_comp_long = df_comp_filiais.melt(
@@ -2817,10 +2849,24 @@ def listar_catalogo_ean():
     except Exception:
         return []
 
-import time
+
 
 def buscar_imagem_fallback(nome_produto, ean=""):
     return ""
+
+@st.cache_data(ttl=86400, show_spinner=False)
+def _consultar_openfoodfacts_cache(ean: str):
+    try:
+        resp = requests.get(
+            f"https://world.openfoodfacts.org/api/v2/product/{ean}.json",
+            timeout=4,
+        )
+        if resp.status_code == 200:
+            return resp.json()
+    except Exception:
+        pass
+    return None
+
 
 def buscar_produto_por_ean(ean, buscar_foto=True):
     ean = str(ean).strip()
@@ -2880,34 +2926,26 @@ def buscar_produto_por_ean(ean, buscar_foto=True):
             "imagem_url": imagem_achada,
         }
 
-    # 4. Tenta Open Food Facts (para industrializados)
+    # 4. Tenta Open Food Facts com cache de 24h (não repete HTTP a cada clique)
     if not nome_achado or not imagem_achada:
-        try:
-            resp = requests.get(
-                f"https://world.openfoodfacts.org/api/v2/product/{ean}.json",
-                timeout=4,
-            )
-            if resp.status_code == 200:
-                payload = resp.json()
-                if payload.get("status") == 1:
-                    prod = payload.get("product", {})
-                    if not nome_achado:
-                        nome = prod.get("product_name_pt") or prod.get("product_name") or ""
-                        marca = prod.get("brands", "")
-                        nome_achado = (
-                            f"{nome} {marca}".strip()
-                            if marca and marca.lower() not in nome.lower()
-                            else nome.strip()
-                        )
-                    if not imagem_achada:
-                        imagem_achada = (
-                            prod.get("image_front_small_url")
-                            or prod.get("image_front_url")
-                            or prod.get("image_url")
-                            or ""
-                        )
-        except Exception:
-            pass
+        payload = _consultar_openfoodfacts_cache(ean)
+        if payload and payload.get("status") == 1:
+            prod = payload.get("product", {})
+            if not nome_achado:
+                nome = prod.get("product_name_pt") or prod.get("product_name") or ""
+                marca = prod.get("brands", "")
+                nome_achado = (
+                    f"{nome} {marca}".strip()
+                    if marca and marca.lower() not in nome.lower()
+                    else nome.strip()
+                )
+            if not imagem_achada:
+                imagem_achada = (
+                    prod.get("image_front_small_url")
+                    or prod.get("image_front_url")
+                    or prod.get("image_url")
+                    or ""
+                )
 
     # 5. Fallback automático (SÓ roda se buscar_foto=True)
     if buscar_foto and nome_achado and not imagem_achada:
@@ -5664,8 +5702,6 @@ if nomes_abas:
                            delta=f"R$ {normal_mes:,.2f} venda normal")
 
                 st.divider()
-
-                import altair as alt
 
                 col_g1, col_g2 = st.columns([2.2, 1.3])
 
