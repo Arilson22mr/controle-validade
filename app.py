@@ -1322,29 +1322,29 @@ def autenticar_acesso(codigo, senha, modo="loja"):
     except Exception:
         pass
 
-        # 2. Autenticação da senha principal da loja (admin) com hash + migração automática
-        senha_salva_loja = str(loja_obj.get("senha") or "").strip()
-        if senha_salva_loja and verificar_senha(senha, senha_salva_loja):
-            if senha_salva_loja == senha:
-                try:
-                    supabase.table("lojas").update(
-                        {"senha": gerar_hash_senha(senha)}
-                    ).eq("id", loja_id).execute()
-                except Exception:
-                    pass
+    # 2. Autenticação da senha principal da loja (admin) com hash + migração automática
+    senha_salva_loja = str(loja_obj.get("senha") or "").strip()
+    if senha_salva_loja and verificar_senha(senha, senha_salva_loja):
+        if senha_salva_loja == senha:
+            try:
+                supabase.table("lojas").update(
+                    {"senha": gerar_hash_senha(senha)}
+                ).eq("id", loja_id).execute()
+            except Exception:
+                pass
 
-            return {
-                "tipo": "loja",
-                "loja": loja_obj,
-                "usuario": {
-                    "id": None,
-                    "nome": f"Admin ({loja_obj['nome_loja']})",
-                    "cargo": "admin",
-                },
-                "codigo": codigo,
-            }, None
+        return {
+            "tipo": "loja",
+            "loja": loja_obj,
+            "usuario": {
+                "id": None,
+                "nome": f"Admin ({loja_obj['nome_loja']})",
+                "cargo": "admin",
+            },
+            "codigo": codigo,
+        }, None
 
-        return None, "Senha incorreta para esta loja. Verifique e tente novamente."
+    return None, "Senha incorreta para esta loja. Verifique e tente novamente."
 
 def verificar_login():
     if "sessao_vp" in st.session_state and st.session_state["sessao_vp"] is not None:
