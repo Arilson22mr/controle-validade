@@ -43,6 +43,28 @@ def gerar_token_sessao(modo: str, loja_id: str, usuario_id: str) -> str:
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
+# Bloqueia tradução automática do navegador (evita NotFoundError: removeChild no React/Streamlit)
+components.html(
+    """
+    <script>
+        (function() {
+            const doc = window.parent.document;
+            doc.documentElement.setAttribute("lang", "pt-BR");
+            doc.documentElement.setAttribute("translate", "no");
+            doc.documentElement.classList.add("notranslate");
+            if (!doc.querySelector('meta[name="google"][content="notranslate"]')) {
+                const meta = doc.createElement("meta");
+                meta.name = "google";
+                meta.content = "notranslate";
+                doc.head.appendChild(meta);
+            }
+        })();
+    </script>
+    """,
+    height=0,
+    width=0,
+)
+
 # --- ESTILO VISUAL LIMPO + RESPONSIVO PARA CELULAR ---
 st.markdown("""
     <style>
