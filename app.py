@@ -6014,7 +6014,7 @@ if nomes_abas:
                         emp_id = emp["id"]
                         ativo_atual = bool(emp.get("ativo", True))
                         c_info, c_status, c_toggle, c_del = st.columns([3, 1.4, 1.4, 1.2])
-                        c_info.write(f"**{emp['nome']}** • `{emp['cargo']}` • Senha: `{emp['senha']}`")
+                        c_info.write(f"**{emp['nome']}** • `{emp['cargo']}`")
                         c_status.write("🟢 Ativo" if ativo_atual else "🔴 Desativado")
 
                         label_toggle = "⏸️ Desativar" if ativo_atual else "▶️ Reativar"
