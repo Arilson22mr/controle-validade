@@ -4085,12 +4085,19 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
         if st.button(lbl_cam_q, key="btn_cam_consulta", use_container_width=True, type="secondary" if st.session_state["scanner_consulta_ativo"] else "primary"):
             st.session_state["scanner_consulta_ativo"] = not st.session_state["scanner_consulta_ativo"]
             st.rerun()
+    def _limpar_consulta_agora():
+        st.session_state["consulta_gondola_input"] = ""
+        st.session_state["scanner_consulta_ativo"] = False
+
     with col_q3:
         st.write("")
         st.write("")
-        if st.button("🔄 Nova Pesquisa", key="btn_nova_pesquisa", use_container_width=True):
-            st.session_state["limpar_consulta_gondola"] = True
-            st.rerun()
+        st.button(
+            "🔄 Nova Pesquisa",
+            key="btn_nova_pesquisa",
+            use_container_width=True,
+            on_click=_limpar_consulta_agora,
+        )
 
     if st.session_state["scanner_consulta_ativo"]:
         renderizar_leitor_ao_vivo(alvo_placeholder="consulte aqui", widget_id="reader_consulta")
