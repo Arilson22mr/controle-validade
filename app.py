@@ -15,6 +15,35 @@ from fpdf import FPDF
 from supabase import create_client
 from datetime import datetime, date, timedelta
 
+def fmt_brl(valor) -> str:
+    """Formata número no padrão brasileiro: R$ 1.173,00"""
+    try:
+        v = float(valor or 0.0)
+    except Exception:
+        v = 0.0
+    texto = f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {texto}"
+
+def fmt_itens(qtd) -> str:
+    """Retorna '1 item' no singular ou 'X itens' no plural."""
+    n = int(qtd or 0)
+    return "1 item" if n == 1 else f"{n} itens"
+
+MAPA_ACOES_AUDITORIA = {
+    "CONFERENCIA_PVPS": "Conferência PVPS",
+    "AVARIA_REGISTRADA": "Avaria registrada",
+    "LOGIN_SUCESSO": "Login realizado",
+    "CADASTRO": "Cadastro",
+    "IMPORTACAO_LOTE": "Importação em lote",
+    "BAIXA": "Baixa",
+    "EDICAO": "Edição",
+    "EQUIPE": "Equipe",
+}
+
+def traduzir_acao(acao: str) -> str:
+    chave = str(acao or "").strip().upper()
+    return MAPA_ACOES_AUDITORIA.get(chave, str(acao or "—").replace("_", " ").capitalize())
+
 def obter_segredo(chave: str, padrao: str = "") -> str:
     valor = os.getenv(chave)
     if valor:
@@ -661,6 +690,35 @@ div[data-testid="stCameraInput"] button {
 div[data-testid="stCameraInput"] button:hover {
     background-color: rgba(124, 58, 237, 0.28) !important;
     color: #FFFFFF !important;
+}
+/* Tradução visual da área de upload (st.file_uploader) para Português */
+div[data-testid="stFileUploaderDropzoneInstructions"] div span {
+    display: none;
+}
+div[data-testid="stFileUploaderDropzoneInstructions"] div::before {
+    content: "Arraste e solte o arquivo aqui";
+    display: block;
+    color: #E5E7EB;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+div[data-testid="stFileUploaderDropzoneInstructions"] div small {
+    display: none;
+}
+div[data-testid="stFileUploaderDropzoneInstructions"] div::after {
+    content: "Formatos aceitos: XML, CSV ou XLSX";
+    display: block;
+    color: #9CA3AF;
+    font-size: 0.78rem;
+    margin-top: 2px;
+}
+div[data-testid="stFileUploader"] button {
+    font-size: 0 !important;
+}
+div[data-testid="stFileUploader"] button::after {
+    content: "Selecionar arquivo";
+    font-size: 0.85rem !important;
+    font-weight: 600;
 }
     </style>
 """, unsafe_allow_html=True)
@@ -3844,7 +3902,7 @@ perda_descarte_total = sum(
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
 total_lotes = len(dados_processados)
 sub_total = f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else "Lotes monitorados"
-sub_evitado = f"-R$ {perda_descarte_total:,.2f} perda" if perda_descarte_total > 0 else "Economia acumulada"
+sub_evitado = f"-{fmt_brl(perda_descarte_total)} perda" if perda_descarte_total > 0 else "Economia acumulada"
 
 st.markdown("""
 <style>
@@ -3912,27 +3970,27 @@ if PODE_VER_CUSTOS:
     <div class="vp-kpi-grid">
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">R$ em Risco (30d)</div>
-            <div class="vp-kpi-value c-yellow">R$ {risco_financeiro_30d:,.2f}</div>
+            <div class="vp-kpi-value c-yellow">R$ {fmt_brl(risco_financeiro_30d)}</div>
             <div class="vp-kpi-sub">Vencimento / avaria</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Vencidos</div>
-            <div class="vp-kpi-value c-red">{qtd_vencidos} itens</div>
+            <div class="vp-kpi-value c-red">{fmt_itens(qtd_vencidos)} itens</div>
             <div class="vp-kpi-sub">Retirar imediatamente</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Urgentes (≤ 7d)</div>
-            <div class="vp-kpi-value c-orange">{qtd_urgentes} itens</div>
+            <div class="vp-kpi-value c-orange">{fmt_itens(qtd_urgentes)} itens</div>
             <div class="vp-kpi-sub">Ação rápida / PVPS</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Atenção (≤ 30d)</div>
-            <div class="vp-kpi-value c-yellow">{qtd_atencao} itens</div>
+            <div class="vp-kpi-value c-yellow">{fmt_itens(qtd_atencao)} itens</div>
             <div class="vp-kpi-sub">Acompanhar validade</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Prejuízo Evitado</div>
-            <div class="vp-kpi-value c-green">R$ {prejuizo_evitado_total:,.2f}</div>
+            <div class="vp-kpi-value c-green">R$ {fmt_brl(prejuizo_evitado_total)}</div>
             <div class="vp-kpi-sub">{sub_evitado}</div>
         </div>
         <div class="vp-kpi-card">
@@ -3947,22 +4005,22 @@ else:
     <div class="vp-kpi-grid cols-5">
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Vencidos</div>
-            <div class="vp-kpi-value c-red">{qtd_vencidos} itens</div>
+            <div class="vp-kpi-value c-red">{fmt_itens(qtd_vencidos)} itens</div>
             <div class="vp-kpi-sub">Retirar imediatamente</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Urgentes (≤ 7d)</div>
-            <div class="vp-kpi-value c-orange">{qtd_urgentes} itens</div>
+            <div class="vp-kpi-value c-orange">{fmt_itens(qtd_urgentes)} itens</div>
             <div class="vp-kpi-sub">Ação rápida / PVPS</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Atenção (≤ 30d)</div>
-            <div class="vp-kpi-value c-yellow">{qtd_atencao} itens</div>
+            <div class="vp-kpi-value c-yellow">{fmt_itens(qtd_atencao)} itens</div>
             <div class="vp-kpi-sub">Acompanhar validade</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Avariados</div>
-            <div class="vp-kpi-value c-purple">{qtd_avariados} itens</div>
+            <div class="vp-kpi-value c-purple">{fmt_itens(qtd_avariados)} itens</div>
             <div class="vp-kpi-sub">Separar para troca</div>
         </div>
         <div class="vp-kpi-card">
@@ -6055,7 +6113,9 @@ if nomes_abas:
                 dt_logs_local = pd.to_datetime(df_logs["criado_em"]).dt.tz_convert("America/Sao_Paulo")
                 df_logs["Mes_Ano"] = dt_logs_local.dt.strftime("%Y-%m")
                 df_logs["Data/Hora"] = dt_logs_local.dt.strftime("%d/%m/%Y %H:%M")
-                df_logs["Responsável"] = df_logs["usuario_nome"] + " (" + df_logs["usuario_cargo"] + ")"
+                df_logs["acao"] = df_logs["acao"].apply(traduzir_acao)
+                df_logs["Responsável"] = df_logs["usuario_nome"] + " (" + df_logs["usuario_cargo"].astype(
+                    str).str.capitalize() + ")"
                 cols_log = ["Data/Hora", "Responsável", "acao", "motivo", "produto_nome", "lote", "quantidade", "valor_total", "detalhes"]
                 st.dataframe(
                     df_logs[cols_log].rename(columns={
