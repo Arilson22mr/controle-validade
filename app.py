@@ -1194,31 +1194,45 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta, formato="A4 — Grade 2×3 (6 e
             )
 
         valor_str = fmt_brl(preco_por).replace("R$ ", "") if preco_por > 0 else "OFERTA"
-        por_y = y0 + (altura_celula * 0.52)
+        por_y = y0 + (altura_celula * 0.48)
 
-        pdf.set_text_color(17, 24, 39)
-        pdf.set_font("Helvetica", "B", max(18, int(36 * escala)))
-        larg_val = pdf.get_string_width(_texto_latin1(valor_str))
+        # Auto-Fit: maior fonte que cabe em 84% da largura útil da etiqueta
+        largura_alvo = inner_w * 0.84
+        fonte_preco = int(55 * escala)
+        fonte_rs = max(9, int(fonte_preco * 0.30))
 
-        pdf.set_font("Helvetica", "B", max(8, int(12 * escala)))
-        larg_rs = pdf.get_string_width("R$ ") if preco_por > 0 else 0
+        while fonte_preco > 18:
+            pdf.set_font("Helvetica", "B", fonte_preco)
+            larg_val = pdf.get_string_width(_texto_latin1(valor_str))
+            if preco_por > 0:
+                fonte_rs = max(9, int(fonte_preco * 0.30))
+                pdf.set_font("Helvetica", "B", fonte_rs)
+                larg_rs = pdf.get_string_width("R$ ")
+            else:
+                larg_rs = 0
 
+            if (larg_rs + larg_val) <= largura_alvo:
+                break
+            fonte_preco -= 2
+
+        altura_linha_preco = fonte_preco * 0.36
         bloco_preco_w = larg_rs + larg_val
         start_x_preco = inner_x + (inner_w - bloco_preco_w) / 2.0
 
+        pdf.set_text_color(17, 24, 39)
         if preco_por > 0:
-            pdf.set_font("Helvetica", "B", max(8, int(12 * escala)))
-            pdf.set_xy(start_x_preco, por_y + (3.2 * escala))
-            pdf.cell(larg_rs, 6.0 * escala, "R$ ", align="L")
+            pdf.set_font("Helvetica", "B", fonte_rs)
+            pdf.set_xy(start_x_preco, por_y + (altura_linha_preco * 0.12))
+            pdf.cell(larg_rs, altura_linha_preco * 0.45, "R$ ", align="L")
 
-        pdf.set_font("Helvetica", "B", max(18, int(36 * escala)))
+        pdf.set_font("Helvetica", "B", fonte_preco)
         pdf.set_xy(start_x_preco + larg_rs, por_y)
-        pdf.cell(larg_val, 15.0 * escala, _texto_latin1(valor_str), align="L")
+        pdf.cell(larg_val, altura_linha_preco, _texto_latin1(valor_str), align="L")
 
         if preco_por > 0:
-            pdf.set_font("Helvetica", "B", max(7, int(9.5 * escala)))
-            pdf.set_xy(inner_x, por_y + (14.5 * escala))
-            pdf.cell(inner_w, 4.5 * escala, "CADA", align="C")
+            pdf.set_font("Helvetica", "B", max(7, int(fonte_preco * 0.18)))
+            pdf.set_xy(inner_x, por_y + altura_linha_preco + (1.5 * escala))
+            pdf.cell(inner_w, 5.0 * escala, "CADA", align="C")
 
         # 4. Rodapé direito: Código de barras bipável + EAN + Código Reduzido
         ean_item = str(item.get("EAN") or "").strip()
