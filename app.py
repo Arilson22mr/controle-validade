@@ -1494,26 +1494,49 @@ def verificar_login():
             """,
             unsafe_allow_html=True,
         )
-        aba_loja, aba_rede, aba_sa = st.tabs([
-            "🏪 Acesso Loja / Equipe",
-            "🏢 Painel Matriz / Rede",
-            "👑 Super-Admin",
-        ])
+        mostrar_sa = st.query_params.get("admin") == "1"
+
+        if mostrar_sa:
+            aba_loja, aba_rede, aba_sa = st.tabs([
+                "🏪 Acesso Loja / Equipe",
+                "🏢 Painel Matriz / Rede",
+                "👑 Super-Admin",
+            ])
+        else:
+            aba_loja, aba_rede = st.tabs([
+                "🏪 Acesso Loja / Equipe",
+                "🏢 Painel Matriz / Rede",
+            ])
+            aba_sa = None
 
         with aba_loja:
             with st.form("form_login_loja"):
-                codigo_digitado = st.text_input("Código da Loja:", placeholder="Ex: 1 ou mercadinho")
-                senha_digitada = st.text_input("Senha (Loja ou Funcionário):", type="password")
-                if st.form_submit_button("Entrar na Loja", use_container_width=True, type="primary"):
-                    sessao_obj, erro_msg = autenticar_acesso(codigo_digitado, senha_digitada, modo="loja")
+                codigo_digitado = st.text_input(
+                    "Código da Loja:", placeholder="Ex: 1 ou mercadinho"
+                )
+                senha_digitada = st.text_input(
+                    "Senha (Loja ou Funcionário):", type="password"
+                )
+                if st.form_submit_button(
+                        "Entrar na Loja", use_container_width=True, type="primary"
+                ):
+                    sessao_obj, erro_msg = autenticar_acesso(
+                        codigo_digitado, senha_digitada, modo="loja"
+                    )
                     if sessao_obj:
                         st.session_state["sessao_vp"] = sessao_obj
                         usuario_raw = sessao_obj.get("usuario")
                         if isinstance(usuario_raw, dict):
                             nome_u = str(usuario_raw.get("nome") or "admin")
-                            cargo_u = str(usuario_raw.get("cargo") or "repositor").strip().lower()
+                            cargo_u = (
+                                str(usuario_raw.get("cargo") or "repositor")
+                                .strip()
+                                .lower()
+                            )
                         else:
-                            nome_u = str(usuario_raw or sessao_obj.get("nome") or "admin")
+                            nome_u = str(
+                                usuario_raw or sessao_obj.get("nome") or "admin"
+                            )
                             cargo_u = "admin"
 
                         usuario_id = f"{nome_u}|{cargo_u}"
@@ -1521,7 +1544,9 @@ def verificar_login():
                         st.query_params["m"] = "loja"
                         st.query_params["l"] = cod_l
                         st.query_params["u"] = usuario_id
-                        st.query_params["t"] = gerar_token_sessao("loja", cod_l, usuario_id)
+                        st.query_params["t"] = gerar_token_sessao(
+                            "loja", cod_l, usuario_id
+                        )
                         st.query_params.pop("s", None)
                         st.rerun()
                     else:
@@ -1529,22 +1554,69 @@ def verificar_login():
 
         with aba_rede:
             with st.form("form_login_rede"):
-                cod_rede = st.text_input("Código da Rede:", placeholder="Ex: 1 ou central")
+                cod_rede = st.text_input(
+                    "Código da Rede:", placeholder="Ex: 1 ou central"
+                )
                 senha_rede = st.text_input("Senha da Matriz:", type="password")
-                if st.form_submit_button("Entrar no Painel da Rede", use_container_width=True, type="primary"):
-                    sessao_obj, erro_msg = autenticar_acesso(cod_rede, senha_rede, modo="rede")
+                if st.form_submit_button(
+                        "Entrar no Painel da Rede",
+                        use_container_width=True,
+                        type="primary",
+                ):
+                    sessao_obj, erro_msg = autenticar_acesso(
+                        cod_rede, senha_rede, modo="rede"
+                    )
                     if sessao_obj:
                         st.session_state["sessao_vp"] = sessao_obj
-                        usuario_id = str(sessao_obj.get("usuario") or sessao_obj.get("nome") or "admin")
+                        usuario_id = str(
+                            sessao_obj.get("usuario")
+                            or sessao_obj.get("nome")
+                            or "admin"
+                        )
                         cod_r = str(cod_rede).strip()
                         st.query_params["m"] = "rede"
                         st.query_params["l"] = cod_r
                         st.query_params["u"] = usuario_id
-                        st.query_params["t"] = gerar_token_sessao("rede", cod_r, usuario_id)
+                        st.query_params["t"] = gerar_token_sessao(
+                            "rede", cod_r, usuario_id
+                        )
                         st.query_params.pop("s", None)
                         st.rerun()
                     else:
                         st.error(erro_msg)
+
+        if aba_sa is not None:
+            with aba_sa:
+                st.caption(
+                    "Área exclusiva do proprietário do ValidadePro para gerenciar"
+                    " clientes, planos, vencimentos e bloqueios."
+                )
+                with st.form("form_login_super_admin"):
+                    senha_sa = st.text_input(
+                        "Senha Mestra Super-Admin:", type="password"
+                    )
+                    if st.form_submit_button(
+                            "Acessar Gestão SaaS",
+                            use_container_width=True,
+                            type="primary",
+                    ):
+                        sessao_obj, erro_msg = autenticar_acesso(
+                            "SUPERADMIN", senha_sa, modo="super_admin"
+                        )
+                        if sessao_obj:
+                            st.session_state["sessao_vp"] = sessao_obj
+                            usuario_id = "superadmin"
+                            st.query_params["m"] = "super_admin"
+                            st.query_params["l"] = "SUPERADMIN"
+                            st.query_params["u"] = usuario_id
+                            st.query_params["t"] = gerar_token_sessao(
+                                "super_admin", "SUPERADMIN", usuario_id
+                            )
+                            st.query_params.pop("s", None)
+                            st.query_params.pop("admin", None)
+                            st.rerun()
+                        else:
+                            st.error(erro_msg)
 
         with aba_sa:
             st.caption("Área exclusiva do proprietário do ValidadePro para gerenciar clientes, planos, vencimentos e bloqueios.")
