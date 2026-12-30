@@ -1176,7 +1176,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta, formato="A4 — Grade 2×3 (6 e
 
         de_y = y0 + (altura_celula * 0.44)
         if preco_de > 0 and preco_de > preco_por:
-            texto_de = f"DE R$ {preco_de:,.2f}".replace(".", ",")
+            texto_de = f"DE {fmt_brl(preco_de)}"
             pdf.set_text_color(107, 114, 128)
             pdf.set_font("Helvetica", "B", max(7, int(10.5 * escala)))
             pdf.set_xy(inner_x, de_y)
@@ -1193,7 +1193,7 @@ def gerar_pdf_etiquetas_a4(lista_itens_etiqueta, formato="A4 — Grade 2×3 (6 e
                 de_y + (2.5 * escala),
             )
 
-        valor_str = f"{preco_por:,.2f}".replace(".", ",") if preco_por > 0 else "OFERTA"
+        valor_str = fmt_brl(preco_por).replace("R$ ", "") if preco_por > 0 else "OFERTA"
         por_y = y0 + (altura_celula * 0.52)
 
         pdf.set_text_color(17, 24, 39)
@@ -5275,16 +5275,19 @@ if dados_processados:
             if not itens_marcados_etq.empty:
                 fila_impressao_etq = []
                 for _, row_e in itens_marcados_etq.iterrows():
-                    p_de = float(row_e["Preco_De"] or 0.0)
-                    p_por = float(row_e["Preco_Por"] or 0.0)
-                    pct_val = int(row_e["Desconto_Pct"] or 0)
+                    p_de = float(row_e["Preco_De"]) if pd.notna(row_e.get("Preco_De")) else 0.0
+                    p_por = float(row_e["Preco_Por"]) if pd.notna(row_e.get("Preco_Por")) else 0.0
+                    pct_val = int(row_e["Desconto_Pct"]) if pd.notna(row_e.get("Desconto_Pct")) else 0
 
                     if recalcular_auto_pct and p_de > 0 and p_por > 0 and p_de > p_por:
                         pct_val = int(round(((p_de - p_por) / p_de) * 100))
 
-                    qtd_copias = max(1, int(row_e["Cópias"] or 1))
+                    qtd_raw = row_e.get("Cópias")
+                    qtd_copias = max(1, int(qtd_raw)) if pd.notna(qtd_raw) else 1
+                    nome_etq = str(row_e.get("Produto") or "").strip() or "PRODUTO EM OFERTA"
+
                     item_final_etq = {
-                        "Produto": str(row_e["Produto"]).strip() or "PRODUTO EM OFERTA",
+                        "Produto": nome_etq,
                         "EAN": str(row_e.get("EAN") or "").strip(),
                         "Código Reduzido": str(row_e.get("Código Reduzido") or "").strip(),
                         "Preco_De": p_de,
@@ -5302,8 +5305,7 @@ if dados_processados:
                     f"**{total_etq} etiqueta(s)** pronta(s) • **{total_folhas} folha(s) {cfg_fmt['paper']}** ({formato_escolhido})."
                 )
 
-                # --- PRÉVIA VISUAL DO TAMANHO E DA FOLHA ANTES DE GERAR O PDF ---
-                item_prev = fila_impressao_etq[0]
+                # --- PRÉVIA VISUAL FIEL DA 1ª FOLHA ANTES DE GERAR O PDF ---
                 larg_mm = 297 if cfg_fmt["paper"] == "A4" and cfg_fmt["ori"] == "L" else (
                     210 if cfg_fmt["paper"] == "A4" else (420 if cfg_fmt["ori"] == "L" else 297)
                 )
@@ -5320,37 +5322,49 @@ if dados_processados:
                     prev_w = 340
                     prev_h = int(prev_w / aspect_folha)
 
-                p_de_txt = f"DE R$ {item_prev['Preco_De']:,.2f}".replace(".", ",") if item_prev["Preco_De"] > item_prev[
-                    "Preco_Por"] else ""
-                p_por_txt = f"POR R$ {item_prev['Preco_Por']:,.2f}".replace(".", ",") if item_prev[
-                                                                                             "Preco_Por"] > 0 else "OFERTA"
-                selo_prev = f"<span style='background:#FACC15; color:#111827; font-size:0.6rem; font-weight:800; padding:1px 4px; border-radius:3px;'>{item_prev['Desconto_Pct']}% OFF</span>" if \
-                item_prev["Desconto_Pct"] > 0 else ""
-
                 celulas_html = ""
-                cod_red_prev = f"COD. {item_prev['Código Reduzido']}" if item_prev.get("Código Reduzido") else ""
-                ean_prev = item_prev.get("EAN", "")
-                for _ in range(por_folha):
-                    celulas_html += (
-                        f"<div style='border:1px dashed #6B7280; background:#FFFFFF; color:#111827; "
-                        f"padding:4px; display:flex; flex-direction:column; justify-content:space-between; "
-                        f"text-align:center; overflow:hidden; border-radius:2px;'>"
-                        f"<div style='background:#D91E18; color:#FFFFFF; font-size:0.55rem; font-weight:800; padding:2px; border-radius:2px;'>APROVEITE!</div>"
-                        f"<div style='display:flex; justify-content:flex-end; margin-top:2px;'>{selo_prev}</div>"
-                        f"<div style='font-size:0.58rem; font-weight:800; line-height:1.1; margin:2px 0; "
-                        f"white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{item_prev['Produto']}</div>"
-                        f"<div>"
-                        f"<div style='font-size:0.48rem; color:#6B7280; text-decoration:line-through;'>{p_de_txt}</div>"
-                        f"<div style='font-size:0.85rem; font-weight:900; color:#111827; line-height:1.0;'>{p_por_txt.replace('POR ', '')}</div>"
-                        f"<div style='font-size:0.42rem; font-weight:700; color:#111827;'>CADA</div>"
-                        f"</div>"
-                        f"<div style='text-align:right; font-size:0.38rem; color:#374151; line-height:1.1; border-top:1px dotted #D1D5DB; padding-top:2px;'>"
-                        f"<div style='font-weight:700;'>|||||||||||||</div>"
-                        f"<div>{ean_prev}</div>"
-                        f"<div style='font-weight:800;'>{cod_red_prev}</div>"
-                        f"</div>"
-                        f"</div>"
-                    )
+                for i_cel in range(por_folha):
+                    if i_cel < len(fila_impressao_etq):
+                        item_prev = fila_impressao_etq[i_cel]
+                        p_de_txt = f"DE {fmt_brl(item_prev['Preco_De'])}" if item_prev["Preco_De"] > item_prev[
+                            "Preco_Por"] else ""
+                        p_por_txt = fmt_brl(item_prev["Preco_Por"]).replace("R$ ", "") if item_prev[
+                                                                                              "Preco_Por"] > 0 else "OFERTA"
+                        selo_prev = (
+                            f"<span style='background:#FACC15; color:#111827; font-size:0.6rem; font-weight:800; "
+                            f"padding:1px 4px; border-radius:3px;'>{item_prev['Desconto_Pct']}% OFF</span>"
+                            if item_prev["Desconto_Pct"] > 0 else ""
+                        )
+                        cod_red_prev = f"COD. {item_prev['Código Reduzido']}" if item_prev.get(
+                            "Código Reduzido") else ""
+                        ean_prev = item_prev.get("EAN", "")
+
+                        celulas_html += (
+                            f"<div style='border:1px dashed #6B7280; background:#FFFFFF; color:#111827; "
+                            f"padding:4px; display:flex; flex-direction:column; justify-content:space-between; "
+                            f"text-align:center; overflow:hidden; border-radius:2px;'>"
+                            f"<div style='background:#D91E18; color:#FFFFFF; font-size:0.55rem; font-weight:800; padding:2px; border-radius:2px;'>APROVEITE!</div>"
+                            f"<div style='display:flex; justify-content:flex-end; margin-top:2px;'>{selo_prev}</div>"
+                            f"<div style='font-size:0.58rem; font-weight:800; line-height:1.1; margin:2px 0; "
+                            f"white-space:nowrap; overflow:hidden; text-overflow:ellipsis;'>{item_prev['Produto']}</div>"
+                            f"<div>"
+                            f"<div style='font-size:0.48rem; color:#6B7280; text-decoration:line-through;'>{p_de_txt}</div>"
+                            f"<div style='font-size:0.85rem; font-weight:900; color:#111827; line-height:1.0;'>{p_por_txt}</div>"
+                            f"<div style='font-size:0.42rem; font-weight:700; color:#111827;'>CADA</div>"
+                            f"</div>"
+                            f"<div style='text-align:right; font-size:0.38rem; color:#374151; line-height:1.1; border-top:1px dotted #D1D5DB; padding-top:2px;'>"
+                            f"<div style='font-weight:700;'>|||||||||||||</div>"
+                            f"<div>{ean_prev}</div>"
+                            f"<div style='font-weight:800;'>{cod_red_prev}</div>"
+                            f"</div>"
+                            f"</div>"
+                        )
+                    else:
+                        celulas_html += (
+                            "<div style='border:1px dashed #9CA3AF; background:#E5E7EB; color:#6B7280; "
+                            "display:flex; align-items:center; justify-content:center; font-size:0.5rem; "
+                            "border-radius:2px;'>Espaço livre</div>"
+                        )
 
                 with st.expander("👁️ Prévia do tamanho e da folha antes de baixar", expanded=True):
                     st.caption(
@@ -5370,7 +5384,6 @@ if dados_processados:
                         f"</div></div>",
                         unsafe_allow_html=True,
                     )
-
                 pdf_etiquetas_bytes = gerar_pdf_etiquetas_a4(fila_impressao_etq, formato=formato_escolhido)
                 st.download_button(
                     label=f"📄 Baixar PDF {cfg_fmt['paper']} ({total_etq} Etiqueta(s))",
