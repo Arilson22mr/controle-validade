@@ -1618,23 +1618,6 @@ def verificar_login():
                         else:
                             st.error(erro_msg)
 
-        with aba_sa:
-            st.caption("Área exclusiva do proprietário do ValidadePro para gerenciar clientes, planos, vencimentos e bloqueios.")
-            with st.form("form_login_super_admin"):
-                senha_sa = st.text_input("Senha Mestra Super-Admin:", type="password")
-                if st.form_submit_button("Acessar Gestão SaaS", use_container_width=True, type="primary"):
-                    sessao_obj, erro_msg = autenticar_acesso("SUPERADMIN", senha_sa, modo="super_admin")
-                    if sessao_obj:
-                        st.session_state["sessao_vp"] = sessao_obj
-                        usuario_id = "superadmin"
-                        st.query_params["m"] = "super_admin"
-                        st.query_params["l"] = "SUPERADMIN"
-                        st.query_params["u"] = usuario_id
-                        st.query_params["t"] = gerar_token_sessao("super_admin", "SUPERADMIN", usuario_id)
-                        st.query_params.pop("s", None)
-                        st.rerun()
-                    else:
-                        st.error(erro_msg)
     return False
 
 # ==============================================================================
