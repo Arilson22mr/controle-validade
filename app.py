@@ -4156,27 +4156,27 @@ if PODE_VER_CUSTOS:
     <div class="vp-kpi-grid">
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">R$ em Risco (30d)</div>
-            <div class="vp-kpi-value c-yellow">R$ {fmt_brl(risco_financeiro_30d)}</div>
+            <div class="vp-kpi-value c-yellow"> {fmt_brl(risco_financeiro_30d)}</div>
             <div class="vp-kpi-sub">Vencimento / avaria</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Vencidos</div>
-            <div class="vp-kpi-value c-red">{fmt_itens(qtd_vencidos)} itens</div>
+            <div class="vp-kpi-value c-red">{fmt_itens(qtd_vencidos)} </div>
             <div class="vp-kpi-sub">Retirar imediatamente</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Urgentes (≤ 7d)</div>
-            <div class="vp-kpi-value c-orange">{fmt_itens(qtd_urgentes)} itens</div>
+            <div class="vp-kpi-value c-orange">{fmt_itens(qtd_urgentes)} </div>
             <div class="vp-kpi-sub">Ação rápida / PVPS</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Atenção (≤ 30d)</div>
-            <div class="vp-kpi-value c-yellow">{fmt_itens(qtd_atencao)} itens</div>
+            <div class="vp-kpi-value c-yellow">{fmt_itens(qtd_atencao)} </div>
             <div class="vp-kpi-sub">Acompanhar validade</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Prejuízo Evitado</div>
-            <div class="vp-kpi-value c-green">R$ {fmt_brl(prejuizo_evitado_total)}</div>
+            <div class="vp-kpi-value c-green"> {fmt_brl(prejuizo_evitado_total)}</div>
             <div class="vp-kpi-sub">{sub_evitado}</div>
         </div>
         <div class="vp-kpi-card">
@@ -4191,22 +4191,22 @@ else:
     <div class="vp-kpi-grid cols-5">
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Vencidos</div>
-            <div class="vp-kpi-value c-red">{fmt_itens(qtd_vencidos)} itens</div>
+            <div class="vp-kpi-value c-red">{fmt_itens(qtd_vencidos)} </div>
             <div class="vp-kpi-sub">Retirar imediatamente</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Urgentes (≤ 7d)</div>
-            <div class="vp-kpi-value c-orange">{fmt_itens(qtd_urgentes)} itens</div>
+            <div class="vp-kpi-value c-orange">{fmt_itens(qtd_urgentes)} </div>
             <div class="vp-kpi-sub">Ação rápida / PVPS</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Atenção (≤ 30d)</div>
-            <div class="vp-kpi-value c-yellow">{fmt_itens(qtd_atencao)} itens</div>
+            <div class="vp-kpi-value c-yellow">{fmt_itens(qtd_atencao)} </div>
             <div class="vp-kpi-sub">Acompanhar validade</div>
         </div>
         <div class="vp-kpi-card">
             <div class="vp-kpi-label">Avariados</div>
-            <div class="vp-kpi-value c-purple">{fmt_itens(qtd_avariados)} itens</div>
+            <div class="vp-kpi-value c-purple">{fmt_itens(qtd_avariados)} </div>
             <div class="vp-kpi-sub">Separar para troca</div>
         </div>
         <div class="vp-kpi-card">
