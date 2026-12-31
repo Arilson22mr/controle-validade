@@ -44,6 +44,63 @@ def traduzir_acao(acao: str) -> str:
     chave = str(acao or "").strip().upper()
     return MAPA_ACOES_AUDITORIA.get(chave, str(acao or "—").replace("_", " ").capitalize())
 
+from datetime import timezone
+
+MAX_TENTATIVAS_LOGIN = 5
+BLOQUEIO_LOGIN_SEG = 300  # 5 minutos
+
+def _chave_tentativa(modo: str, codigo_loja: str) -> str:
+    return f"{modo}:{str(codigo_loja or '').strip().lower()}"
+
+def login_esta_bloqueado(modo: str, codigo_loja: str):
+    """Consulta o Supabase e retorna (bloqueado: bool, segundos_restantes: int)."""
+    chave = _chave_tentativa(modo, codigo_loja)
+    try:
+        res = supabase.table("login_tentativas").select("falhas, bloqueado_ate").eq("chave", chave).execute()
+        if not res.data:
+            return False, 0
+        row = res.data[0]
+        ate_str = row.get("bloqueado_ate")
+        if not ate_str:
+            return False, 0
+        ate_dt = datetime.fromisoformat(ate_str.replace("Z", "+00:00"))
+        agora = datetime.now(timezone.utc)
+        if agora < ate_dt:
+            return True, int((ate_dt - agora).total_seconds())
+        # Bloqueio já expirou: limpa o registro
+        supabase.table("login_tentativas").delete().eq("chave", chave).execute()
+        return False, 0
+    except Exception:
+        return False, 0
+
+def registrar_falha_login(modo: str, codigo_loja: str) -> int:
+    """Incrementa falhas no Supabase. Retorna quantas tentativas restam."""
+    chave = _chave_tentativa(modo, codigo_loja)
+    try:
+        res = supabase.table("login_tentativas").select("falhas").eq("chave", chave).execute()
+        falhas_atuais = int(res.data[0]["falhas"]) if res.data else 0
+        novas_falhas = falhas_atuais + 1
+        bloqueado_ate = None
+        if novas_falhas >= MAX_TENTATIVAS_LOGIN:
+            bloqueado_ate = (datetime.now(timezone.utc) + timedelta(seconds=BLOQUEIO_LOGIN_SEG)).isoformat()
+        supabase.table("login_tentativas").upsert({
+            "chave": chave,
+            "falhas": novas_falhas,
+            "bloqueado_ate": bloqueado_ate,
+            "atualizado_em": datetime.now(timezone.utc).isoformat(),
+        }).execute()
+        return max(0, MAX_TENTATIVAS_LOGIN - novas_falhas)
+    except Exception:
+        return MAX_TENTATIVAS_LOGIN
+
+def limpar_falhas_login(modo: str, codigo_loja: str):
+    """Zera o contador no Supabase após login bem-sucedido."""
+    chave = _chave_tentativa(modo, codigo_loja)
+    try:
+        supabase.table("login_tentativas").delete().eq("chave", chave).execute()
+    except Exception:
+        pass
+
 def obter_segredo(chave: str, padrao: str = "") -> str:
     valor = os.getenv(chave)
     if valor:
@@ -1592,37 +1649,62 @@ def verificar_login():
                 if st.form_submit_button(
                         "Entrar na Loja", use_container_width=True, type="primary"
                 ):
-                    sessao_obj, erro_msg = autenticar_acesso(
-                        codigo_digitado, senha_digitada, modo="loja"
+                    bloqueado, seg_rest = login_esta_bloqueado(
+                        "loja", codigo_digitado
                     )
-                    if sessao_obj:
-                        st.session_state["sessao_vp"] = sessao_obj
-                        usuario_raw = sessao_obj.get("usuario")
-                        if isinstance(usuario_raw, dict):
-                            nome_u = str(usuario_raw.get("nome") or "admin")
-                            cargo_u = (
-                                str(usuario_raw.get("cargo") or "repositor")
-                                .strip()
-                                .lower()
-                            )
-                        else:
-                            nome_u = str(
-                                usuario_raw or sessao_obj.get("nome") or "admin"
-                            )
-                            cargo_u = "admin"
-
-                        usuario_id = f"{nome_u}|{cargo_u}"
-                        cod_l = str(codigo_digitado).strip()
-                        st.query_params["m"] = "loja"
-                        st.query_params["l"] = cod_l
-                        st.query_params["u"] = usuario_id
-                        st.query_params["t"] = gerar_token_sessao(
-                            "loja", cod_l, usuario_id
+                    if bloqueado:
+                        mins = max(1, (seg_rest + 59) // 60)
+                        st.error(
+                            "Acesso bloqueado temporariamente por tentativas"
+                            f" inválidas. Aguarde **{mins} min**."
                         )
-                        st.query_params.pop("s", None)
-                        st.rerun()
                     else:
-                        st.error(erro_msg)
+                        sessao_obj, erro_msg = autenticar_acesso(
+                            codigo_digitado, senha_digitada, modo="loja"
+                        )
+                        if sessao_obj:
+                            limpar_falhas_login("loja", codigo_digitado)
+                            st.session_state["sessao_vp"] = sessao_obj
+                            usuario_raw = sessao_obj.get("usuario")
+                            if isinstance(usuario_raw, dict):
+                                nome_u = str(usuario_raw.get("nome") or "admin")
+                                cargo_u = (
+                                    str(usuario_raw.get("cargo") or "repositor")
+                                    .strip()
+                                    .lower()
+                                )
+                            else:
+                                nome_u = str(
+                                    usuario_raw or sessao_obj.get("nome") or "admin"
+                                )
+                                cargo_u = "admin"
+
+                            usuario_id = f"{nome_u}|{cargo_u}"
+                            cod_l = str(codigo_digitado).strip()
+                            st.query_params["m"] = "loja"
+                            st.query_params["l"] = cod_l
+                            st.query_params["u"] = usuario_id
+                            st.query_params["t"] = gerar_token_sessao(
+                                "loja", cod_l, usuario_id
+                            )
+                            st.query_params.pop("s", None)
+                            st.rerun()
+                        else:
+                            restam = registrar_falha_login("loja", codigo_digitado)
+                            if restam == 0:
+                                st.error(
+                                    "Acesso bloqueado por 5 minutos devido a várias"
+                                    " tentativas incorretas."
+                                )
+                            else:
+                                st.error(
+                                    f"{erro_msg} (Tentativas restantes: **{restam}**)"
+                                )
+            st.caption(
+                "Esqueceu a senha? Fale com o administrador da sua loja ou"
+                " [acione o suporte no"
+                " WhatsApp](https://wa.me/5598991936070?text=Ol%C3%A1%2C%20preciso%20redefinir%20a%20senha%20no%20ValidadePro)."
+            )
 
         with aba_rede:
             with st.form("form_login_rede"):
@@ -1635,27 +1717,43 @@ def verificar_login():
                         use_container_width=True,
                         type="primary",
                 ):
-                    sessao_obj, erro_msg = autenticar_acesso(
-                        cod_rede, senha_rede, modo="rede"
-                    )
-                    if sessao_obj:
-                        st.session_state["sessao_vp"] = sessao_obj
-                        usuario_id = str(
-                            sessao_obj.get("usuario")
-                            or sessao_obj.get("nome")
-                            or "admin"
+                    bloqueado, seg_rest = login_esta_bloqueado("rede", cod_rede)
+                    if bloqueado:
+                        mins = max(1, (seg_rest + 59) // 60)
+                        st.error(
+                            f"Acesso bloqueado temporariamente por tentativas inválidas. Aguarde **{mins} min**."
                         )
-                        cod_r = str(cod_rede).strip()
-                        st.query_params["m"] = "rede"
-                        st.query_params["l"] = cod_r
-                        st.query_params["u"] = usuario_id
-                        st.query_params["t"] = gerar_token_sessao(
-                            "rede", cod_r, usuario_id
-                        )
-                        st.query_params.pop("s", None)
-                        st.rerun()
                     else:
-                        st.error(erro_msg)
+                        sessao_obj, erro_msg = autenticar_acesso(
+                            cod_rede, senha_rede, modo="rede"
+                        )
+                        if sessao_obj:
+                            limpar_falhas_login("rede", cod_rede)
+                            st.session_state["sessao_vp"] = sessao_obj
+                            usuario_id = str(
+                                sessao_obj.get("usuario")
+                                or sessao_obj.get("nome")
+                                or "admin"
+                            )
+                            cod_r = str(cod_rede).strip()
+                            st.query_params["m"] = "rede"
+                            st.query_params["l"] = cod_r
+                            st.query_params["u"] = usuario_id
+                            st.query_params["t"] = gerar_token_sessao(
+                                "rede", cod_r, usuario_id
+                            )
+                            st.query_params.pop("s", None)
+                            st.rerun()
+                        else:
+                            restam = registrar_falha_login("rede", cod_rede)
+                            if restam == 0:
+                                st.error(
+                                    "Acesso bloqueado por 5 minutos devido a várias tentativas incorretas."
+                                )
+                            else:
+                                st.error(
+                                    f"{erro_msg} (Tentativas restantes: **{restam}**)"
+                                )
 
         if aba_sa is not None:
             with aba_sa:
@@ -1672,23 +1770,39 @@ def verificar_login():
                             use_container_width=True,
                             type="primary",
                     ):
-                        sessao_obj, erro_msg = autenticar_acesso(
-                            "SUPERADMIN", senha_sa, modo="super_admin"
-                        )
-                        if sessao_obj:
-                            st.session_state["sessao_vp"] = sessao_obj
-                            usuario_id = "superadmin"
-                            st.query_params["m"] = "super_admin"
-                            st.query_params["l"] = "SUPERADMIN"
-                            st.query_params["u"] = usuario_id
-                            st.query_params["t"] = gerar_token_sessao(
-                                "super_admin", "SUPERADMIN", usuario_id
+                        bloqueado, seg_rest = login_esta_bloqueado("super_admin", "SUPERADMIN")
+                        if bloqueado:
+                            mins = max(1, (seg_rest + 59) // 60)
+                            st.error(
+                                f"Acesso bloqueado temporariamente por tentativas inválidas. Aguarde **{mins} min**."
                             )
-                            st.query_params.pop("s", None)
-                            st.query_params.pop("admin", None)
-                            st.rerun()
                         else:
-                            st.error(erro_msg)
+                            sessao_obj, erro_msg = autenticar_acesso(
+                                "SUPERADMIN", senha_sa, modo="super_admin"
+                            )
+                            if sessao_obj:
+                                limpar_falhas_login("super_admin", "SUPERADMIN")
+                                st.session_state["sessao_vp"] = sessao_obj
+                                usuario_id = "superadmin"
+                                st.query_params["m"] = "super_admin"
+                                st.query_params["l"] = "SUPERADMIN"
+                                st.query_params["u"] = usuario_id
+                                st.query_params["t"] = gerar_token_sessao(
+                                    "super_admin", "SUPERADMIN", usuario_id
+                                )
+                                st.query_params.pop("s", None)
+                                st.query_params.pop("admin", None)
+                                st.rerun()
+                            else:
+                                restam = registrar_falha_login("super_admin", "SUPERADMIN")
+                                if restam == 0:
+                                    st.error(
+                                        "Acesso bloqueado por 5 minutos devido a várias tentativas incorretas."
+                                    )
+                                else:
+                                    st.error(
+                                        f"{erro_msg} (Tentativas restantes: **{restam}**)"
+                                    )
 
     return False
 
