@@ -129,6 +129,64 @@ def gerar_token_sessao(modo: str, loja_id: str, usuario_id: str) -> str:
 
 st.set_page_config(page_title="ValidadePro | Gestão de Estoque", page_icon="📅", layout="wide")
 
+st.markdown(
+    """
+<style>
+/* Ajustes gerais para celular (telas até 768px) */
+@media (max-width: 768px) {
+    .block-container {
+        padding-top: 1.2rem !important;
+        padding-bottom: 2rem !important;
+        padding-left: 0.9rem !important;
+        padding-right: 0.9rem !important;
+    }
+
+    /* Títulos um pouco mais compactos */
+    h1 {
+        font-size: 1.55rem !important;
+        line-height: 1.25 !important;
+    }
+    h2 {
+        font-size: 1.25rem !important;
+    }
+    h3 {
+        font-size: 1.05rem !important;
+    }
+
+    /* Botões confortáveis para toque */
+    div.stButton > button,
+    div.stFormSubmitButton > button,
+    div.stDownloadButton > button {
+        width: 100% !important;
+        min-height: 44px !important;
+        font-size: 0.95rem !important;
+    }
+
+    /* Inputs mais fáceis de digitar (evita zoom automático no iPhone) */
+    input, textarea, select {
+        font-size: 16px !important;
+    }
+
+    /* Tabelas/DataFrames com rolagem lateral suave */
+    div[data-testid="stDataFrame"],
+    div[data-testid="stTable"] {
+        overflow-x: auto !important;
+        max-width: 100% !important;
+    }
+
+    /* KPIs/Metrics mais equilibrados */
+    div[data-testid="stMetric"] {
+        padding: 0.65rem 0.75rem !important;
+    }
+    div[data-testid="stMetricValue"] {
+        font-size: 1.35rem !important;
+    }
+}
+</style>
+""",
+    unsafe_allow_html=True,
+)
+
 # Bloqueia tradução automática do navegador (evita NotFoundError: removeChild no React/Streamlit)
 components.html(
     """
