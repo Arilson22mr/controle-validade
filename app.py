@@ -3135,14 +3135,14 @@ def calcular_sugestao_promocao(dias_restantes, custo_unit, preco_venda_cadastrad
 
     if limitado_pelo_custo:
         resumo = (
-            f"🏷️ Sugerido {pct_sugerido}% OFF{tag_avaria} → R$ {preco_promo:,.2f} [piso custo]"
+            f"🏷️ Sugerido {pct_sugerido}% OFF{tag_avaria} → {fmt_brl(preco_promo)} [piso custo]"
             if PODE_VER_CUSTOS
-            else f"🏷️ Promoção sugerida{tag_avaria}: R$ {preco_promo:,.2f}"
+            else f"🏷️ Promoção sugerida{tag_avaria}: {fmt_brl(preco_promo)}"
         )
         pct_exibido = pct_sugerido
     else:
         pct_real = int(round(((preco_base - preco_promo) / preco_base) * 100)) if preco_base > 0 else pct_sugerido
-        resumo = f"🏷️ {pct_real}% OFF{tag_avaria}: R$ {preco_base:,.2f} → R$ {preco_promo:,.2f}"
+        resumo = f"🏷️ {pct_real}% OFF{tag_avaria}: {fmt_brl(preco_base)} → {fmt_brl(preco_promo)}"
         pct_exibido = pct_real
 
     return {
@@ -5309,7 +5309,7 @@ if dados_processados:
             extra_custo = ""
             if PODE_VER_CUSTOS:
                 total_lote = float(row.get("Total Lote (R$)", 0) or 0)
-                extra_custo = f' • Total: <b style="color:#E5E7EB;">R$ {total_lote:,.2f}</b>'
+                extra_custo = f' • Total: <b style="color:#E5E7EB;">{fmt_brl(total_lote)}</b>'
 
             c_card, c_btn = st.columns([5.2, 1.1])
             with c_card:
