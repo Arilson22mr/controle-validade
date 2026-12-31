@@ -2005,7 +2005,7 @@ def renderizar_painel_super_admin(sessao):
     k1, k2, k3, k4, k5 = st.columns(5)
     k1.metric("🏪 Lojas Ativas", f"{lojas_ativas} / {len(todas_lojas)}")
     k2.metric("🏢 Redes Ativas", f"{redes_ativas} / {len(todas_redes)}")
-    k3.metric("💰 MRR Estimado", f"R$ {mrr_total:,.2f}")
+    k3.metric("💰 MRR Estimado", fmt_brl(mrr_total))
     k4.metric("⚠️ Vencidas / ≤ 5 dias", lojas_vencidas_ou_alertas)
     k5.metric("👥 Usuários Totais", len(todos_usuarios))
 
@@ -2584,11 +2584,11 @@ def renderizar_painel_rede(sessao):
     kr1.metric("📦 Lotes Ativos", total_lotes)
     kr2.metric("🔴 Vencidos", vencidos)
     kr3.metric("🟠 Urgentes / Avariados", urgentes)
-    kr4.metric("⚠️ Risco ≤30d (R$)", f"R$ {risco_30d:,.2f}")
+    kr4.metric("⚠️ Risco ≤30d (R$)", fmt_brl(risco_30d))
     kr5.metric(
         "🛡️ Prejuízo Evitado",
-        f"R$ {evitado_rede_total:,.2f}",
-        delta=f"-R$ {perda_rede_total:,.2f} perda" if perda_rede_total > 0 else "0 perda",
+        fmt_brl(evitado_rede_total),
+        delta=f"-{fmt_brl(perda_rede_total)} perda" if perda_rede_total > 0 else "0 perda",
     )
 
     st.divider()
@@ -2628,7 +2628,7 @@ def renderizar_painel_rede(sessao):
                             <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{campea['Filial']}</div>
                             <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
                                 Eficiência: <b>{campea['Eficiência (%)']:.1f}%</b> •
-                                Evitado: <b>R$ {campea['Prejuízo Evitado (R$)']:,.2f}</b>
+                                Evitado: <b>{fmt_brl(campea['Prejuízo Evitado (R$)'])}</b>
                             </div>
                         </div>
                         """,
@@ -2644,8 +2644,8 @@ def renderizar_painel_rede(sessao):
                                 <div style="color:#EF4444; font-size:0.78rem; font-weight:700; text-transform:uppercase;">🚨 Loja em Alerta</div>
                                 <div style="color:#F9FAFB; font-size:1.15rem; font-weight:800; margin-top:2px;">{alerta['Filial']}</div>
                                 <div style="color:#D1D5DB; font-size:0.84rem; margin-top:4px;">
-                                    Perda: <b>R$ {alerta['Perda Descarte (R$)']:,.2f}</b> •
-                                    Risco ≤30d: <b>R$ {alerta['Risco ≤30d (R$)']:,.2f}</b>
+                                    Perda: <b>{fmt_brl(alerta['Perda Descarte (R$)'])}</b> •
+                                    Risco ≤30d: <b>{fmt_brl(alerta['Risco ≤30d (R$)'])}</b>
                                 </div>
                             </div>
                             """,
@@ -2843,7 +2843,7 @@ def renderizar_painel_rede(sessao):
                             {top_risco_nome}
                         </div>
                         <div style="color:#D1D5DB; font-size:0.82rem; margin-top:2px;">
-                            Risco total: <b>R$ {top_risco_val:,.2f}</b>
+                            Risco total: <b>{fmt_brl(top_risco_val)}</b>
                         </div>
                     </div>
                     """,
@@ -3883,7 +3883,7 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
                 tag = f"🟡 ATENÇÃO ({dias}d)"
 
             sug = calcular_sugestao_promocao(dias, custo_unit, venda_unit, avariado=eh_avariado)
-            valor_txt = f" | Risco: R$ {subtotal:,.2f}" if subtotal > 0 else ""
+            valor_txt = f" | Risco: {fmt_brl(subtotal)}" if subtotal > 0 else ""
             acao_txt = f"\n   ↳ _{sug['resumo']}_" if sug["resumo"] else ""
 
             criticos.append((
@@ -3897,7 +3897,7 @@ def enviar_resumo_telegram(lista_produtos, chat_id, nome_loja):
     criticos.sort(key=lambda x: x[0])
     linhas = [texto for _, texto in criticos]
 
-    resumo_financeiro = f"\n💰 *Capital em risco (≤ 30d / avarias): R$ {valor_total_risco:,.2f}*" if valor_total_risco > 0 else ""
+    resumo_financeiro = f"\n💰 *Capital em risco (≤ 30d / avarias): {fmt_brl(valor_total_risco)}*" if valor_total_risco > 0 else ""
     mensagem = (
         f"🚨 *ALERTA DE VALIDADE & AVARIAS — {nome_loja.upper()}*\n"
         f"📅 Data: {hoje.strftime('%d/%m/%Y')}{resumo_financeiro}\n\n"
@@ -6073,15 +6073,15 @@ if nomes_abas:
                 taxa_recuperacao = (evitado_mes / total_critico_mes * 100.0) if total_critico_mes > 0 else 100.0
 
                 rm1, rm2, rm3, rm4, rm5 = st.columns(5)
-                rm1.metric("🛡️ Prejuízo Evitado", f"R$ {evitado_mes:,.2f}", delta=f"{qtd_evitado_mes} un. salvas")
-                rm2.metric("⛔ Perda (Vencido)", f"R$ {vencido_mes:,.2f}",
+                rm1.metric("🛡️ Prejuízo Evitado", fmt_brl(evitado_mes), delta=f"{qtd_evitado_mes} un. salvas")
+                rm2.metric("⛔ Perda (Vencido)", fmt_brl(vencido_mes),
                            delta=f"-{qtd_vencido_mes} un." if qtd_vencido_mes > 0 else "0 un.", delta_color="inverse")
-                rm3.metric("💔 Perda (Avaria)", f"R$ {avaria_mes:,.2f}",
+                rm3.metric("💔 Perda (Avaria)", fmt_brl(avaria_mes),
                            delta=f"-{qtd_avaria_mes} un." if qtd_avaria_mes > 0 else "0 un.", delta_color="inverse")
                 rm4.metric("📈 Taxa de Recuperação", f"{taxa_recuperacao:.1f}%",
                            help="Percentual do valor crítico/avariado que foi salvo em promoção em vez de virar perda.")
-                rm5.metric("📦 Entradas / Venda Normal", f"R$ {entradas_mes:,.2f}",
-                           delta=f"R$ {normal_mes:,.2f} venda normal")
+                rm5.metric("📦 Entradas / Venda Normal", fmt_brl(entradas_mes),
+                           delta=f"{fmt_brl(normal_mes)} venda normal")
 
                 st.divider()
 
@@ -6350,7 +6350,7 @@ if nomes_abas:
 
                         with aba_del_sel:
                             mapa_logs_del = {
-                                f"#{row_l['id']} • {row_l['Data/Hora']} | {row_l['acao']} | {row_l['produto_nome']} (Qtd: {row_l['quantidade']} | R$ {float(row_l['valor_total'] or 0):,.2f})": int(row_l["id"])
+                                f"#{row_l['id']} • {row_l['Data/Hora']} | {row_l['acao']} | {row_l['produto_nome']} (Qtd: {row_l['quantidade']} | {fmt_brl(row_l['valor_total'])})": int(row_l["id"])
                                 for _, row_l in df_logs.iterrows()
                             }
                             selecionados_del_lbl = st.multiselect(
