@@ -4511,13 +4511,13 @@ with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última 
             ])
 
             with aba_q_preco:
-                preco_txt = f"R$ {preco_varejo_q:,.2f}" if preco_varejo_q > 0 else "Não informado"
+                preco_txt = fmt_brl(preco_varejo_q) if preco_varejo_q > 0 else "Não informado"
                 preco_sub = "Por unidade • Emb. 1 und." if preco_varejo_q > 0 else "Cadastre no produto"
 
                 if lote_principal["Desconto_Pct"] > 0 and lote_principal["Preco_Por"] > 0:
                     motivo_desc = "AVARIA / VALIDADE" if lote_principal["Avariado"] else "VALIDADE"
                     card2_lbl = f"PROMOÇÃO {motivo_desc} ({lote_principal['Desconto_Pct']}% OFF)"
-                    card2_val = f"R$ {lote_principal['Preco_Por']:,.2f}"
+                    card2_val = fmt_brl(lote_principal["Preco_Por"])
                     card2_cls = "c-green"
                     card2_sub = f"Até {lote_principal['Validade']} ({lote_principal['Dias Restantes']}d)"
                 else:
