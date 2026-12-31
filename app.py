@@ -2588,7 +2588,8 @@ def renderizar_painel_rede(sessao):
     kr5.metric(
         "🛡️ Prejuízo Evitado",
         fmt_brl(evitado_rede_total),
-        delta=f"-{fmt_brl(perda_rede_total)} perda" if perda_rede_total > 0 else "0 perda",
+        delta=f"Perdas: {fmt_brl(perda_rede_total)}" if perda_rede_total > 0 else "Sem perdas",
+        delta_color="off",
     )
 
     st.divider()
@@ -4088,7 +4089,7 @@ perda_descarte_total = sum(
 # --- 8. PAINEL DE INDICADORES (KPIs) NO TOPO ---
 total_lotes = len(dados_processados)
 sub_total = f"{qtd_avariados} avariado(s)" if qtd_avariados > 0 else "Lotes monitorados"
-sub_evitado = f"-{fmt_brl(perda_descarte_total)} perda" if perda_descarte_total > 0 else "Economia acumulada"
+sub_evitado = f"Perdas/avarias: {fmt_brl(perda_descarte_total)}" if perda_descarte_total > 0 else "Economia acumulada"
 
 st.markdown("""
 <style>
@@ -4186,6 +4187,10 @@ if PODE_VER_CUSTOS:
         </div>
     </div>
     """, unsafe_allow_html=True)
+    st.caption(
+        "ℹ️ **Como calculamos:** *Prejuízo Evitado* soma o custo dos lotes vendidos em promoção antes de vencer. "
+        "*Perdas/avarias* soma o custo das baixas por vencimento ou dano físico (total acumulado no histórico)."
+    )
 else:
     st.markdown(f"""
     <div class="vp-kpi-grid cols-5">
