@@ -1861,8 +1861,8 @@ def verificar_login():
                                     st.error(
                                         f"{erro_msg} (Tentativas restantes: **{restam}**)"
                                     )
-        st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
-        with st.expander("📄 Termos de Uso e Política de Privacidade", expanded=False):
+    st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
+    with st.expander("📄 Termos de Uso e Política de Privacidade", expanded=False):
             st.markdown("""
                     ### Termos de Uso — ValidadePro
                     *Última atualização: 1º de janeiro de 2027*
