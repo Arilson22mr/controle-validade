@@ -4318,6 +4318,8 @@ def log_corresponde_ao_produto(log, nome_prod, ean_prod):
         return True
     return False
 
+st.session_state.setdefault("forcar_abrir_consulta", False)
+
 expandir_consulta = (
     st.session_state["forcar_abrir_consulta"]
     or st.session_state["scanner_consulta_ativo"]
