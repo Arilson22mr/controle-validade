@@ -3400,6 +3400,7 @@ def on_consulta_gondola_alterada():
 def abrir_no_consultador(codigo_alvo):
     st.session_state["consulta_gondola_input"] = str(codigo_alvo).strip()
     st.session_state["scanner_consulta_ativo"] = False
+    st.session_state["forcar_abrir_consulta"] = True
 
 def on_edit_ean_alterado():
     st.session_state["scanner_edit_ativo"] = False
@@ -4317,7 +4318,21 @@ def log_corresponde_ao_produto(log, nome_prod, ean_prod):
         return True
     return False
 
-with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última Entrada e Baixa Rápida)", expanded=st.session_state["scanner_consulta_ativo"] or bool(st.session_state["consulta_gondola_input"])):
+expandir_consulta = (
+    st.session_state["forcar_abrir_consulta"]
+    or st.session_state["scanner_consulta_ativo"]
+    or bool(st.session_state["consulta_gondola_input"])
+)
+
+with st.expander("🔍 Consultador de Gôndola (Preço Varejo, Estoque, Última Entrada e Baixa Rápida)", expanded=expandir_consulta):
+    if st.session_state.get("forcar_abrir_consulta"):
+        components.html(
+            "<script>window.parent.scrollTo({top: 0, behavior: 'smooth'});</script>",
+            height=0,
+            width=0,
+        )
+        st.session_state["forcar_abrir_consulta"] = False
+
     col_q1, col_q2, col_q3 = st.columns([2.6, 1.3, 1.1])
     with col_q1:
         termo_consulta = st.text_input(
