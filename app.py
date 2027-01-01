@@ -1681,7 +1681,9 @@ def verificar_login():
             """,
             unsafe_allow_html=True,
         )
-        mostrar_sa = st.query_params.get("admin") == "1"
+        CHAVE_ROTA_ADMIN = os.getenv("ADMIN_ROTA_CHAVE", "")
+        chave_url = st.query_params.get("acesso", "")
+        eh_admin = bool(CHAVE_ROTA_ADMIN and hmac.compare_digest(chave_url, CHAVE_ROTA_ADMIN))
 
         if mostrar_sa:
             aba_loja, aba_rede, aba_sa = st.tabs([
@@ -2340,7 +2342,7 @@ def renderizar_painel_super_admin(sessao):
             with st.form("form_sa_nova_loja"):
                 nl_nome = st.text_input("Nome do Mercado / Loja *", placeholder="Ex: Supermercado Bom Preço")
                 nl_cod = st.text_input("Código de Login da Loja *", placeholder="Ex: bompreco")
-                nl_senha = st.text_input("Senha Admin da Loja *", placeholder="Ex: 123456")
+                nl_senha = st.text_input("Senha Admin da Loja *", type="password", placeholder="Mínimo 6 caracteres")
                 nl_tg = st.text_input("Chat ID Telegram (opcional)", placeholder="Ex: -100123456789")
 
                 opcoes_rd_novo = {"Sem Rede (Loja Avulsa)": None}
@@ -2355,6 +2357,9 @@ def renderizar_painel_super_admin(sessao):
 
                 if st.form_submit_button("➕ Criar Loja Agora", type="primary", use_container_width=True):
                     if nl_nome.strip() and nl_cod.strip() and nl_senha.strip():
+                        if len(nl_senha.strip()) < 6:
+                            st.error("Use uma senha com pelo menos 6 caracteres.")
+                            st.stop()
                         novo_payload_lj = {
                             "nome_loja": nl_nome.strip(),
                             "codigo_loja": nl_cod.strip(),
@@ -6499,11 +6504,14 @@ if nomes_abas:
             with st.form("form_novo_usuario"):
                 u1, u2, u3 = st.columns([2.5, 2, 1.5])
                 nome_usr = u1.text_input("Nome do Funcionário *", placeholder="Ex: Carlos (Repositor)")
-                senha_usr = u2.text_input("Senha de acesso nesta loja *", placeholder="Ex: 1234")
+                senha_usr = u2.text_input("Senha de acesso nesta loja *", type="password", placeholder="Mínimo 6 caracteres")
                 cargo_usr = u3.selectbox("Perfil de Acesso", ["repositor", "gerente", "admin"])
 
                 if st.form_submit_button("➕ Cadastrar Funcionário", type="primary"):
                     if nome_usr.strip() and senha_usr.strip():
+                        if len(senha_usr.strip()) < 6:
+                            st.error("Use uma senha com pelo menos 6 caracteres.")
+                            st.stop()
                         try:
                             supabase.table("usuarios_loja").insert({
                                 "loja_id": LOJA_ID,
