@@ -1683,8 +1683,7 @@ def verificar_login():
         )
         CHAVE_ROTA_ADMIN = os.getenv("ADMIN_ROTA_CHAVE", "")
         chave_url = st.query_params.get("acesso", "")
-        eh_admin = bool(CHAVE_ROTA_ADMIN and hmac.compare_digest(chave_url, CHAVE_ROTA_ADMIN))
-
+        mostrar_sa = bool(CHAVE_ROTA_ADMIN and hmac.compare_digest(chave_url, CHAVE_ROTA_ADMIN))
         if mostrar_sa:
             aba_loja, aba_rede, aba_sa = st.tabs([
                 "🏪 Acesso Loja / Equipe",
