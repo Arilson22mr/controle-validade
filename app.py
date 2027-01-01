@@ -1863,58 +1863,58 @@ def verificar_login():
                                     )
     st.markdown("<div style='height: 12px;'></div>", unsafe_allow_html=True)
     with st.expander("📄 Termos de Uso e Política de Privacidade", expanded=False):
-            st.markdown("""
-                    ### Termos de Uso — ValidadePro
-                    *Última atualização: 1º de janeiro de 2027*
+        st.markdown("""
+    ### Termos de Uso — ValidadePro
+    *Última atualização: 1º de janeiro de 2027*
 
-                    Ao acessar ou utilizar o **ValidadePro**, você concorda com os termos e condições abaixo.
+    Ao acessar ou utilizar o **ValidadePro**, você concorda com os termos e condições abaixo.
 
-                    **1. Objeto e Natureza do Serviço**
-                    O ValidadePro é uma plataforma SaaS (Software as a Service) voltada à gestão de validades, controle de perdas, ronda PVPS, precificação promocional e monitoramento de estoque para o varejo. A plataforma atua como ferramenta de apoio operacional e não substitui a conferência física de gôndola, nem garante a ausência total de vencimentos ou perdas.
+    **1. Objeto e Natureza do Serviço**
+    O ValidadePro é uma plataforma SaaS (Software as a Service) voltada à gestão de validades, controle de perdas, ronda PVPS, precificação promocional e monitoramento de estoque para o varejo. A plataforma atua como ferramenta de apoio operacional e não substitui a conferência física de gôndola, nem garante a ausência total de vencimentos ou perdas.
 
-                    **2. Credenciais e Segurança de Acesso**
-                    A contratante é integralmente responsável pela veracidade dos dados cadastrados, pela guarda do código da loja, pelo sigilo das senhas e pela gestão dos perfis de acesso concedidos aos seus colaboradores.
+    **2. Credenciais e Segurança de Acesso**
+    A contratante é integralmente responsável pela veracidade dos dados cadastrados, pela guarda do código da loja, pelo sigilo das senhas e pela gestão dos perfis de acesso concedidos aos seus colaboradores.
 
-                    **3. Planos, Período de Avaliação e Cobrança**
-                    - **Avaliação gratuita:** 7 (sete) dias corridos, sem cobrança automática ao término do período.
-                    - **Plano Loja:** R$ 99,90/mês.
-                    - **Plano Rede/Matriz:** R$ 299,90/mês.
-                    - Em caso de inadimplência, o acesso poderá ser suspenso mediante aviso prévio e restabelecido após a confirmação do pagamento.
+    **3. Planos, Período de Avaliação e Cobrança**
+    - **Avaliação gratuita:** 7 (sete) dias corridos, sem cobrança automática ao término do período.
+    - **Plano Loja:** R$ 99,90/mês.
+    - **Plano Rede/Matriz:** R$ 299,90/mês.
+    - Em caso de inadimplência, o acesso poderá ser suspenso mediante aviso prévio e restabelecido após a confirmação do pagamento.
 
-                    **4. Cancelamento**
-                    O cancelamento pode ser solicitado a qualquer momento, sem multa ou fidelidade. O acesso permanece disponível até o encerramento do ciclo já quitado.
+    **4. Cancelamento**
+    O cancelamento pode ser solicitado a qualquer momento, sem multa ou fidelidade. O acesso permanece disponível até o encerramento do ciclo já quitado.
 
-                    **5. Responsabilidades e Uso Adequado**
-                    Compete exclusivamente ao estabelecimento contratante manter atualizados os registros de produtos, lotes, quantidades, custos, preços e validades, bem como cumprir a legislação sanitária e o Código de Defesa do Consumidor. É estritamente vedado o uso do sistema para práticas fraudulentas ou ocultação da validade real de mercadorias.
+    **5. Responsabilidades e Uso Adequado**
+    Compete exclusivamente ao estabelecimento contratante manter atualizados os registros de produtos, lotes, quantidades, custos, preços e validades, bem como cumprir a legislação sanitária e o Código de Defesa do Consumidor. É estritamente vedado o uso do sistema para práticas fraudulentas ou ocultação da validade real de mercadorias.
 
-                    **6. Disponibilidade e Atualizações**
-                    A plataforma poderá passar por manutenções programadas ou interrupções temporárias para melhorias técnicas. Estes Termos podem ser atualizados periodicamente, com comunicação no próprio sistema. Aplica-se a legislação vigente da República Federativa do Brasil.
+    **6. Disponibilidade e Atualizações**
+    A plataforma poderá passar por manutenções programadas ou interrupções temporárias para melhorias técnicas. Estes Termos podem ser atualizados periodicamente, com comunicação no próprio sistema. Aplica-se a legislação vigente da República Federativa do Brasil.
 
-                    ---
+    ---
 
-                    ### Política de Privacidade e Proteção de Dados (LGPD)
-                    *Última atualização: 1º de janeiro de 2027*
+    ### Política de Privacidade e Proteção de Dados (LGPD)
+    *Última atualização: 1º de janeiro de 2027*
 
-                    Esta Política descreve como o **ValidadePro** trata dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).
+    Esta Política descreve como o **ValidadePro** trata dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).
 
-                    **1. Dados Tratados**
-                    Tratamos apenas os dados necessários à prestação do serviço: informações cadastrais dos usuários autorizados, registros operacionais inseridos pela loja (produtos, lotes, custos, preços, validades, avarias, arquivos XML de NF-e e planilhas de PDV) e logs técnicos de auditoria e acesso.
+    **1. Dados Tratados**
+    Tratamos apenas os dados necessários à prestação do serviço: informações cadastrais dos usuários autorizados, registros operacionais inseridos pela loja (produtos, lotes, custos, preços, validades, avarias, arquivos XML de NF-e e planilhas de PDV) e logs técnicos de auditoria e acesso.
 
-                    **2. Finalidade do Tratamento**
-                    Os dados são utilizados exclusivamente para viabilizar o funcionamento do sistema, emitir alertas e relatórios gerenciais, controlar permissões de acesso, processar assinaturas, prestar suporte e cumprir obrigações legais. **O ValidadePro não comercializa nem cede dados pessoais para fins publicitários.**
+    **2. Finalidade do Tratamento**
+    Os dados são utilizados exclusivamente para viabilizar o funcionamento do sistema, emitir alertas e relatórios gerenciais, controlar permissões de acesso, processar assinaturas, prestar suporte e cumprir obrigações legais. **O ValidadePro não comercializa nem cede dados pessoais para fins publicitários.**
 
-                    **3. Compartilhamento e Infraestrutura**
-                    O compartilhamento ocorre apenas com provedores essenciais à operação tecnológica (hospedagem em nuvem, banco de dados, meios de pagamento e mensageria) ou mediante determinação legal/judicial. Parte da infraestrutura pode operar em servidores internacionais que adotam padrões adequados de proteção de dados.
+    **3. Compartilhamento e Infraestrutura**
+    O compartilhamento ocorre apenas com provedores essenciais à operação tecnológica (hospedagem em nuvem, banco de dados, meios de pagamento e mensageria) ou mediante determinação legal/judicial. Parte da infraestrutura pode operar em servidores internacionais que adotam padrões adequados de proteção de dados.
 
-                    **4. Cookies e Armazenamento Local**
-                    Utilizamos apenas mecanismos estritamente necessários para autenticação de sessão e funcionamento técnico da plataforma.
+    **4. Cookies e Armazenamento Local**
+    Utilizamos apenas mecanismos estritamente necessários para autenticação de sessão e funcionamento técnico da plataforma.
 
-                    **5. Segurança da Informação**
-                    Adotamos boas práticas de segurança, incluindo criptografia de senhas (hashing), controle de acesso por perfil (RBAC), transmissão protegida via HTTPS, registros de auditoria e cópias de segurança periódicas. Embora nenhum sistema seja absolutamente invulnerável, eventuais incidentes relevantes serão comunicados aos clientes afetados.
+    **5. Segurança da Informação**
+    Adotamos boas práticas de segurança, incluindo criptografia de senhas (hashing), controle de acesso por perfil (RBAC), transmissão protegida via HTTPS, registros de auditoria e cópias de segurança periódicas. Embora nenhum sistema seja absolutamente invulnerável, eventuais incidentes relevantes serão comunicados aos clientes afetados.
 
-                    **6. Retenção e Direitos do Titular**
-                    Os dados são mantidos durante a vigência da contratação e, após o encerramento, apenas pelo prazo exigido para obrigações legais, fiscais ou exercício regular de direitos. Solicitações de acesso, correção, anonimização ou exclusão de dados podem ser encaminhadas pelos **canais oficiais de atendimento** disponibilizados aos clientes.
-                    """)
+    **6. Retenção e Direitos do Titular**
+    Os dados são mantidos durante a vigência da contratação e, após o encerramento, apenas pelo prazo exigido para obrigações legais, fiscais ou exercício regular de direitos. Solicitações de acesso, correção, anonimização ou exclusão de dados podem ser encaminhadas pelos **canais oficiais de atendimento** disponibilizados aos clientes.
+            """)
     return False
 
 # ==============================================================================
